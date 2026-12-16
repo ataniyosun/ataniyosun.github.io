@@ -1,0 +1,41 @@
+name: İlanları güncelle
+
+on:
+  schedule:
+    - cron: "17 4,8,12,16 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: ilanlar
+  cancel-in-progress: false
+
+jobs:
+  topla:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: İlanları topla
+        run: node scripts/topla.mjs
+      - name: Değişiklik varsa kaydet ve siteyi güncelle
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -n "$(git status --porcelain data/kamu-ilan.js)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add data/kamu-ilan.js
+            git commit -m "İlanlar güncellendi"
+            git push
+            gh api -X POST "repos/${{ github.repository }}/pages/builds" >/dev/null || true
+          else
+            echo "Değişiklik yok."
+          fi
