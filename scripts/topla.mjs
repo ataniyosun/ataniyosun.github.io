@@ -5,7 +5,10 @@
 // Bir kaynak açılmazsa o kaynağın önceki ilanları (süresi geçmeyenler) korunur.
 import fs from "node:fs";
 import path from "node:path";
-import { createHash } from "node:crypto";
+import { createHash, X509Certificate } from "node:crypto";
+import tls from "node:tls";
+import http from "node:http";
+import https from "node:https";
 import os from "node:os";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -18,6 +21,46 @@ const SBB = "https://kamuilan.sbb.gov.tr/", ISK = "https://esube.iskur.gov.tr/Is
 const KIM = { "User-Agent": "AtaniyosunBot/1.0", "Accept-Language": "tr" };
 const bekle = ms => new Promise(r => setTimeout(r, ms));
 const ARA = process.env.TEST ? 0 : 700;
+
+/* ---------- ağ ----------
+   Önce normal istek. Bağlantı kurulamazsa bir kez daha, sabırlı biçimde denenir. Bazı kurum siteleri sertifika zincirinin
+   ara halkasını göndermiyor: halka, sertifikanın kendi gösterdiği adresten alınır ve zincir yine köke kadar doğrulanır (doğrulama kapatılmaz). */
+const ZINCIR = /UNABLE_TO_VERIFY_LEAF_SIGNATURE|UNABLE_TO_GET_ISSUER_CERT/;
+const ARACI = new Map(), neden = e => e?.cause?.code || e?.cause?.errors?.[0]?.code || e?.code || e?.cause?.message || e?.message || "bilinmiyor";
+const KOKLER = () => tls.getCACertificates?.("default") ?? tls.rootCertificates;
+const derPem = b => b.includes("BEGIN CERTIFICATE") ? b.toString() : new X509Certificate(b).toString();
+async function araHalka(u) {
+  const { hostname, port } = new URL(u), k = hostname + ":" + (port || 443); if (ARACI.has(k)) return ARACI.get(k);
+  const pem = [];
+  // Yalnızca sertifikayı okumak için açılır, bu bağlantıdan veri alınıp verilmez
+  let c = await new Promise((ok, ret) => { const s = tls.connect({ host: hostname, port: port || 443, servername: hostname, rejectUnauthorized: false, timeout: 30000 }, () => { const x = s.getPeerX509Certificate(); s.destroy(); ok(x); }); s.on("error", ret); s.on("timeout", () => { s.destroy(); ret(new Error("zaman aşımı")); }); });
+  for (let i = 0; i < 3 && c; i++) {
+    const a = (c.infoAccess || "").match(/CA Issuers - URI:(http:\/\/\S+)/); if (!a) break;
+    const r = await fetch(a[1], { signal: AbortSignal.timeout(20000) }); if (!r.ok) break;
+    const p = derPem(Buffer.from(await r.arrayBuffer())); pem.push(p); c = new X509Certificate(p); if (c.issuer === c.subject) break;
+  }
+  ARACI.set(k, pem); return pem;
+}
+function sabirli(u, o, ca, tur = 0) {
+  return new Promise((ok, ret) => {
+    const U = new URL(u), r = (U.protocol === "http:" ? http : https).request(U, { method: o.method || "GET", headers: { ...o.headers, "Accept-Encoding": "identity", ...(o.body && { "Content-Length": Buffer.byteLength(o.body) }) }, timeout: 45000, family: 4, agent: false, ...(ca && { ca }) }, y => {
+      if (y.statusCode >= 300 && y.statusCode < 400 && y.headers.location && tur < 5) { y.resume(); const n = new URL(y.headers.location, U); return ok(n.host === U.host ? sabirli(n.href, o, ca, tur + 1) : istek(n.href, { ...o, signal: undefined })); }
+      const p = []; y.on("data", d => p.push(d)); y.on("error", ret); y.on("end", () => ok(new Response([204, 304].includes(y.statusCode) ? null : Buffer.concat(p), { status: y.statusCode, headers: [["content-type", y.headers["content-type"] || ""], ...(y.headers["set-cookie"] || []).map(c => ["set-cookie", c])] })));
+    });
+    r.on("timeout", () => r.destroy(Object.assign(new Error("zaman aşımı"), { code: "ZAMAN_ASIMI" }))); r.on("error", ret); if (o.body) r.write(o.body); r.end();
+  });
+}
+export async function istek(u, o = {}) {
+  try { return await fetch(u, o); }
+  catch (e) {
+    const n = neden(e); if (/ENOTFOUND|ERR_INVALID/.test(n)) throw new Error("adres bulunamadı: " + n);
+    try { return await sabirli(u, o, ZINCIR.test(n) ? [...KOKLER(), ...await araHalka(u)] : undefined); }
+    catch (e2) {
+      const n2 = neden(e2); if (!ZINCIR.test(n) && ZINCIR.test(n2)) try { return await sabirli(u, o, [...KOKLER(), ...await araHalka(u)]); } catch (e3) { throw new Error(`bağlanılamadı: ${n}, ${n2}, ${neden(e3)}`); }
+      throw new Error(`bağlanılamadı: ${n}, ${n2}`);
+    }
+  }
+}
 
 /* ---------- metin ---------- */
 const buyuk = s => String(s).replace(/i/g, "İ").replace(/ı/g, "I").toUpperCase();
@@ -53,7 +96,7 @@ async function al(url, secenek = {}) {
   let son;
   for (let i = 0; i < 2; i++) {
     try {
-      const r = await fetch(url, { ...secenek, headers: { ...KIM, ...(secenek.headers || {}) }, signal: AbortSignal.timeout(45000) });
+      const r = await istek(url, { ...secenek, headers: { ...KIM, ...(secenek.headers || {}) }, signal: AbortSignal.timeout(45000) });
       if (r.status >= 400) { const e = new Error(`${new URL(url).host} HTTP ${r.status}`); e.red = r.status < 500; throw e; }
       return { metin: await r.text(), cerez: (r.headers.getSetCookie?.() || []).map(c => c.split(";")[0]).join("; ") };
     } catch (e) { son = e; if (e.red) break; await bekle(ARA * 5); }   // site "hayır" diyorsa ısrar edilmez
@@ -162,13 +205,13 @@ async function rgTopla(onceki, bugun, sonGunu) {
   const out = new Map(onceki.map(o => [o.i, o])); let oku, islenen = sonGunu || "";
   for (let g = sonGunu ? gunEkle(sonGunu, 1) : gunEkle(bugun, -15); g <= bugun; g = gunEkle(g, 1)) {
     const kok = `${RG}${g.slice(0, 4)}/${g.slice(5, 7)}/`; await bekle(ARA);
-    const r = await fetch(`${kok}${g.replace(/-/g, "")}-4.htm`, { headers: KIM, signal: AbortSignal.timeout(45000) });
+    const r = await istek(`${kok}${g.replace(/-/g, "")}-4.htm`, { headers: KIM, signal: AbortSignal.timeout(45000) });
     if (r.status === 404) { if (g < bugun) islenen = g; continue; }   // o gün ilan bölümü yok ya da henüz çıkmadı
     if (!r.ok) throw new Error("resmigazete.gov.tr HTTP " + r.status);
     const t = new TextDecoder("windows-1254").decode(await r.arrayBuffer());
     for (const m of t.matchAll(/href="(\d{8}-4-\d+\.pdf)"/g)) {
       await bekle(ARA / 3);
-      const p = await fetch(kok + m[1], { headers: KIM, signal: AbortSignal.timeout(60000) }); if (p.status === 404) continue; if (!p.ok) throw new Error("resmigazete.gov.tr PDF HTTP " + p.status);
+      const p = await istek(kok + m[1], { headers: KIM, signal: AbortSignal.timeout(60000) }); if (p.status === 404) continue; if (!p.ok) throw new Error("resmigazete.gov.tr PDF HTTP " + p.status);
       const b = new Uint8Array(await p.arrayBuffer()); if (b.length > 3e6) continue;   // taranmış ihale/kurul kararları
       oku ??= await pdfOkuyucu(); let metin = ""; try { metin = await oku(b); } catch { continue; }
       for (const o of rgIlan(g, m[1], metin)) out.set(o.i, o);
@@ -179,7 +222,7 @@ async function rgTopla(onceki, bugun, sonGunu) {
 }
 /* ---------- 4) Kariyer Kapısı ---------- */
 const KK = "https://kariyerkapisi.gov.tr/", KKA = "https://api.kariyerkapisi.gov.tr/api/";
-const kkAl = async (yol, b) => { await bekle(ARA / 2); const r = await fetch(KKA + yol, { method: "POST", headers: { ...KIM, "Content-Type": "application/json" }, body: JSON.stringify(b), signal: AbortSignal.timeout(45000) }); if (!r.ok) throw new Error("kariyerkapisi.gov.tr HTTP " + r.status); return r.status === 204 ? [] : r.json(); };
+const kkAl = async (yol, b) => { await bekle(ARA / 2); const r = await istek(KKA + yol, { method: "POST", headers: { ...KIM, "Content-Type": "application/json" }, body: JSON.stringify(b), signal: AbortSignal.timeout(45000) }); if (!r.ok) throw new Error("kariyerkapisi.gov.tr HTTP " + r.status); return r.status === 204 ? [] : r.json(); };
 const sade = x => buyuk(x).replace(/\s+/g, " ").trim();
 const ATLA = /Görevde Yükselme|Yurt Dışı Eğitim|Belge Başvuru|Tercih|Yeterlik|Merkezi Yerleştirme/i;
 const cumle = k => k.replace(/^TÜRKİYE CUMHURİYETİ DEVLET DEMİRYOLLARI/, "TCDD").replace(/\s*\([^)]*\)$/, "").replace(/ REKTÖRLÜĞÜ$/, "").replace(/(KURULU|KURUMU|ENSTİTÜSÜ) BAŞKANLIĞI$/, "$1").trim();
@@ -209,7 +252,7 @@ async function kkTopla(onceki) {
 }
 
 /* ---------- 5) Kendi sitesinde ilan veren kurumlar ---------- */
-const sayfa = async (u, ad) => { await bekle(ARA); const r = await fetch(u, { headers: KIM, signal: AbortSignal.timeout(45000) }); if (!r.ok) throw new Error(`${ad} HTTP ${r.status}`); return r; };
+const sayfa = async (u, ad) => { await bekle(ARA); const r = await istek(u, { headers: KIM, signal: AbortSignal.timeout(45000) }); if (!r.ok) throw new Error(`${ad} HTTP ${r.status}`); return r; };
 export function msbIlan(h) {
   const m = h.match(/new vis\.DataSet\((\[[^]*?\])\)/); if (!m) throw new Error("personeltemin.msb.gov.tr sayfası değişmiş");
   const M = "https://personeltemin.msb.gov.tr", yol = new Map([...h.matchAll(/(\/AnaSayfa\/DuyuruDetay\/\?id=[\w-]+)[^]{0,400}?<h3>([^]*?)<\/h3>/g)].map(x => [sade(coz(x[2])), M + x[1]]));
@@ -221,7 +264,7 @@ export const robotKural = t => { if (/<html|<!doctype/i.test(t)) return []; cons
 export const robotIzin = (K, yol) => { const u = K.filter(k => k[1].test(yol)).sort((a, b) => b[2] - a[2] || b[0] - a[0])[0]; return !u || u[0]; };
 async function izinli(u) {
   const { origin, pathname, search } = new URL(u);
-  if (!ROBOT.has(origin)) ROBOT.set(origin, fetch(origin + "/robots.txt", { headers: KIM, signal: AbortSignal.timeout(20000) }).then(r => r.ok ? r.text() : "").catch(() => "").then(robotKural));
+  if (!ROBOT.has(origin)) ROBOT.set(origin, istek(origin + "/robots.txt", { headers: KIM, signal: AbortSignal.timeout(20000) }).then(r => r.ok ? r.text() : "").catch(() => "").then(robotKural));
   return robotIzin(await ROBOT.get(origin), pathname + search);
 }
 /* ad: kaynak kodu, k: kurum, u: duyuru sayfası, yon: tarih başlıktan önce mi ("on") sonra mı ("son"), kesin: son günü yazmayan gösterilmez, alt: başlıktaki alt kurum adı kullanılır */
@@ -335,6 +378,7 @@ export function rgAyikla(l) {
   for (const o of [...l].sort((a, b) => SR(a.x) - SR(b.x))) {
     if (o.x !== "iskur" && o.x !== "sbb" && o.g === "isci" && [/TCDD|DEMİRYOL/, /PETROL/].some(q => q.test(o.k) && q.test(iskur))) continue;   // İŞKUR'da kadro kadro var
     const ayni = al.some(v => {
+      if (v.x === o.x && o.x === "rg" && v.k === o.k && v.b === o.b && v.s === o.s && v.u === o.u) return true;   // tek PDF içinde aynı başlık
       if (v.x === o.x || kAnahtar(v.k) !== kAnahtar(o.k) || !(v.g === o.g || /AJANS/.test(v.k))) return false;
       const yakin = fark(v.s, o.s) <= 2 || (o.tb && fark(v.a, o.yg) <= 21); if (!yakin) return false;
       if (o.x === "rg") return true;
