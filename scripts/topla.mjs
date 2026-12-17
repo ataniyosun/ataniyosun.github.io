@@ -1,11 +1,14 @@
 // Atanıyosun – açık kamu ilanlarını toplar ve data/kamu-ilan.js dosyasını yazar.
 // GitHub Actions günde birkaç kez çalıştırır. Anahtar ya da şifre gerektirmez.
-// Kaynaklar yalnızca resmî siteler: kamuilan.sbb.gov.tr ve esube.iskur.gov.tr (kamu ilanları).
+// Kaynaklar yalnızca resmî siteler: Kariyer Kapısı, Resmî Gazete, İŞKUR (kamu işçi), MSB Personel Temin, Diyanet, MEB, Sahil Güvenlik.
+// kamuilan.sbb.gov.tr otomatik erişimi kabul etmediği için çağrılmaz; oradan elle alınmış ilanlar son günlerine kadar listede kalır.
 // Bir kaynak açılmazsa o kaynağın önceki ilanları (süresi geçmeyenler) korunur.
 import fs from "node:fs";
 import path from "node:path";
-import crypto from "node:crypto";
-import { fileURLToPath } from "node:url";
+import { createHash } from "node:crypto";
+import os from "node:os";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const KOK = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CIKTI = path.join(KOK, "data/kamu-ilan.js");
@@ -19,7 +22,7 @@ const ARA = process.env.TEST ? 0 : 700;
 /* ---------- metin ---------- */
 const buyuk = s => String(s).replace(/i/g, "İ").replace(/ı/g, "I").toUpperCase();
 const VARLIK = { uuml: "ü", Uuml: "Ü", ouml: "ö", Ouml: "Ö", ccedil: "ç", Ccedil: "Ç", acirc: "â", Acirc: "Â", icirc: "î", Icirc: "Î", ucirc: "û", Ucirc: "Û", rsquo: "’", lsquo: "‘", ldquo: "“", rdquo: "”", ndash: "–", mdash: "—", times: "×" };
-const coz = s => String(s).replace(/<[^>]+>/g, " ").replace(/&([A-Za-z]+);/g, (m, a) => VARLIK[a] || m).replace(/&#(\d+);/g, (m, n) => String.fromCodePoint(+n)).replace(/&nbsp;/g, " ").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+const coz = s => String(s).replace(/<[^>]+>/g, " ").replace(/&([A-Za-z]+);/g, (m, a) => VARLIK[a] || m).replace(/&#(\d+);/g, (m, n) => String.fromCodePoint(+n)).replace(/&#x([0-9a-f]+);/gi, (m, n) => String.fromCodePoint(parseInt(n, 16))).replace(/&nbsp;/g, " ").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
 const tek = s => buyuk(s).replace(/[^A-ZÇĞİÖŞÜÂÎÛ0-9 ]/g, " ").replace(/\s+/g, " ").trim();
 const trGun = () => { const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Istanbul", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date()).map(x => [x.type, x.value])); return { t: `${p.year}-${p.month}-${p.day}`, s: `${p.hour}:${p.minute}` }; };
 const AY = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
@@ -33,7 +36,7 @@ function tarih(gun, ay, bugun) {
 /* ---------- il ve kurum ---------- */
 const IL = "Adana Adıyaman Afyonkarahisar Ağrı Amasya Ankara Antalya Artvin Aydın Balıkesir Bilecik Bingöl Bitlis Bolu Burdur Bursa Çanakkale Çankırı Çorum Denizli Diyarbakır Edirne Elazığ Erzincan Erzurum Eskişehir Gaziantep Giresun Gümüşhane Hakkari Hatay Isparta Mersin İstanbul İzmir Kars Kastamonu Kayseri Kırklareli Kırşehir Kocaeli Konya Kütahya Malatya Manisa Kahramanmaraş Mardin Muğla Muş Nevşehir Niğde Ordu Rize Sakarya Samsun Siirt Sinop Sivas Tekirdağ Tokat Trabzon Tunceli Şanlıurfa Uşak Van Yozgat Zonguldak Aksaray Bayburt Karaman Kırıkkale Batman Şırnak Bartın Ardahan Iğdır Yalova Karabük Kilis Osmaniye Düzce".split(" ");
 const ILU = new Map(IL.map(i => [buyuk(i), i]));
-const EK = { "BOĞAZİÇİ ÜNİ": "İstanbul", "ORTA DOĞU TEKNİK": "Ankara", "HACETTEPE": "Ankara", "GAZİ ÜNİVERSİTESİ": "Ankara", "ATATÜRK ÜNİVERSİTESİ": "Erzurum", "KAFKAS ÜNİ": "Kars", "SÜLEYMAN DEMİREL ÜNİ": "Isparta", "MARMARA ÜNİ": "İstanbul", "BANDIRMA": "Balıkesir", "ALANYA": "Antalya", "MUNZUR": "Tunceli", "İNÖNÜ ÜNİ": "Malatya", "AKDENİZ ÜNİ": "Antalya", "GEBZE": "Kocaeli", "KARADENİZ TEKNİK": "Trabzon", "KARAMANOĞLU": "Karaman", "SELÇUK ÜNİ": "Konya", "ÇUKUROVA ÜNİ": "Adana", "NECMETTİN ERBAKAN": "Konya", "ULUSLARARASI İSLAM, BİLİM": "İstanbul", "EMİRDAĞ": "Afyonkarahisar", "BOZKÖY": "Niğde", "ZEYTİNBURNU": "İstanbul", "SAFRANBOLU": "Karabük", "GEREDE": "Bolu", "MUCUR": "Kırşehir", "BAŞYAYLA": "Karaman", "MUDURNU": "Bolu", "AKSEKİ": "Antalya", "GÜNDOĞMUŞ": "Antalya", "ULA BELED": "Muğla", "TANOBA": "Tokat", "KARATAY": "Konya" };
+const EK = { "BOĞAZİÇİ ÜNİ": "İstanbul", "ORTA DOĞU TEKNİK": "Ankara", "HACETTEPE": "Ankara", "GAZİ ÜNİVERSİTESİ": "Ankara", "ATATÜRK ÜNİVERSİTESİ": "Erzurum", "KAFKAS ÜNİ": "Kars", "SÜLEYMAN DEMİREL ÜNİ": "Isparta", "MARMARA ÜNİ": "İstanbul", "BANDIRMA": "Balıkesir", "ALANYA": "Antalya", "MUNZUR": "Tunceli", "İNÖNÜ ÜNİ": "Malatya", "AKDENİZ ÜNİ": "Antalya", "GEBZE": "Kocaeli", "KARADENİZ TEKNİK": "Trabzon", "KARAMANOĞLU": "Karaman", "SELÇUK ÜNİ": "Konya", "ÇUKUROVA ÜNİ": "Adana", "NECMETTİN ERBAKAN": "Konya", "ULUSLARARASI İSLAM, BİLİM": "İstanbul", "EMİRDAĞ": "Afyonkarahisar", "BOZKÖY": "Niğde", "ZEYTİNBURNU": "İstanbul", "SAFRANBOLU": "Karabük", "GEREDE": "Bolu", "MUCUR": "Kırşehir", "BAŞYAYLA": "Karaman", "MUDURNU": "Bolu", "AKSEKİ": "Antalya", "GÜNDOĞMUŞ": "Antalya", "ULA BELED": "Muğla", "TANOBA": "Tokat", "KTO KARATAY": "Konya", "KARATAY": "Konya", "YEDİTEPE": "İstanbul", "BİRUNİ": "İstanbul", "İBN HALDUN": "İstanbul", "İSTİNYE": "İstanbul", "HALİÇ ÜNİ": "İstanbul", "BAHÇEŞEHİR ÜNİ": "İstanbul", "KOÇ ÜNİ": "İstanbul", "SABANCI ÜNİ": "İstanbul", "ÖZYEĞİN": "İstanbul", "ACIBADEM": "İstanbul", "MALTEPE ÜNİ": "İstanbul", "IŞIK ÜNİ": "İstanbul", "KADİR HAS": "İstanbul", "FATİH SULTAN MEHMET": "İstanbul", "FENERBAHÇE ÜNİ": "İstanbul", "BEZM": "İstanbul", "MEF ÜNİ": "İstanbul", "PİRİ REİS": "İstanbul", "ÜSKÜDAR ÜNİ": "İstanbul", "DOĞUŞ ÜNİ": "İstanbul", "ALTINBAŞ": "İstanbul", "BEYKOZ ÜNİ": "İstanbul", "YILDIZ TEKNİK": "İstanbul", "GALATASARAY ÜNİ": "İstanbul", "MİMAR SİNAN": "İstanbul", "TÜRK-ALMAN": "İstanbul", "SAĞLIK BİLİMLERİ ÜNİVERSİTESİ REK": "İstanbul", "BİLKENT": "Ankara", "TOBB EKONOMİ": "Ankara", "YÜKSEK İHTİSAS ÜNİ": "Ankara", "ÇANKAYA ÜNİ": "Ankara", "ATILIM ÜNİ": "Ankara", "BAŞKENT ÜNİ": "Ankara", "TED ÜNİ": "Ankara", "OSTİM": "Ankara", "UFUK ÜNİ": "Ankara", "LOKMAN HEKİM": "Ankara", "DOKUZ EYLÜL": "İzmir", "EGE ÜNİ": "İzmir", "YAŞAR ÜNİ": "İzmir", "KATİP ÇELEBİ": "İzmir", "MUDANYA": "Bursa", "ULUDAĞ": "Bursa", "KAPADOKYA": "Nevşehir", "FIRAT ÜNİ": "Elazığ", "DİCLE ÜNİ": "Diyarbakır", "HARRAN ÜNİ": "Şanlıurfa", "PAMUKKALE": "Denizli", "ONDOKUZ MAYIS": "Samsun", "ERCİYES ÜNİ": "Kayseri", "ABDULLAH GÜL": "Kayseri", "NUH NACİ": "Kayseri", "TRAKYA ÜNİ": "Edirne", "HASAN KALYONCU": "Gaziantep", "SANKO": "Gaziantep", "TOROS ÜNİ": "Mersin", "TARSUS ÜNİ": "Mersin", "ÇAĞ ÜNİ": "Mersin", "AVRASYA ÜNİ": "Trabzon" };
 function ilBul(k) {
   for (const [a, b] of Object.entries(EK)) if (k.includes(a)) return b;
   if (!/ÜNİVERSİTE|BELEDİYE|İSTANBUL SU/.test(k)) return "";
@@ -59,21 +62,10 @@ async function al(url, secenek = {}) {
 }
 const gizli = t => Object.fromEntries([...t.matchAll(/<input[^>]*type="hidden"[^>]*>/g)].map(m => [(m[0].match(/name="([^"]*)"/) || [])[1], coz((m[0].match(/value="([^"]*)"/) || [])[1] || "")]).filter(x => x[0]));
 
-/* ---------- 1) Kamu İlan ---------- */
-const DUGME = { Button1: "A Grubu Memur (Kariyer Meslek)", Button2: "B Grubu Memur", Button21: "Kariyer Sözleşmeli Personel", Button16: "4/B Sözleşmeli Personel", Button17: "KİT Sözleşmeli Personel", Button18: "Kurumsal Sözleşmeli Personel", Button19: "Öğretim Üyesi", Button20: "Öğretim Görevlisi", Button23: "Araştırma Görevlisi", Button22: "Kariyer İşçi", Button7: "Sürekli İşçi", Button8: "Geçici İşçi", Button9: "Engelli İşçi", Button11: "Eski Hükümlü İşçi", Button13: "ASKERİ PERSONEL", Button6: "YARGI MENSUBU (Hakim - Savcı)" };
+/* ---------- 1) Kamu İlan (elle alınmış sayfadan) ---------- */
 export function sbbSatir(t) {
   const i = t.indexOf('id="nav2"'); if (i < 0) throw new Error("Kamu İlan sayfa düzeni değişmiş");
   return [...t.slice(i).matchAll(/href=['"]ilanDetay\.aspx\?kod=([^'"]+)['"][\s\S]*?alt_p1['"]>([\s\S]*?)<\/p>[\s\S]*?alt_p2['"]>([\s\S]*?)<\/p>/g)].map(m => [coz(m[2]), coz(m[3]), "ilanDetay.aspx?kod=" + m[1]]);
-}
-async function sbbTopla() {
-  const { metin: t, cerez } = await al(SBB), h = cerez ? { Cookie: cerez } : {}, hepsi = sbbSatir(t), kat = new Map();
-  for (const [id, ad] of Object.entries(DUGME)) {
-    await bekle(ARA);
-    const b = (t.match(new RegExp(`<input[^>]*id="${id}"[^>]*>`)) || [])[0]; if (!b) continue;
-    const r = await al(SBB, { method: "POST", headers: h, body: new URLSearchParams({ ...gizli(t), [id]: coz((b.match(/value="([^"]*)"/) || [])[1]) }) });
-    for (const s of sbbSatir(r.metin)) kat.set(s[0] + "|" + s[1], ad);
-  }
-  return hepsi.map(([k, b, u]) => [k, b, kat.get(k + "|" + b) || "", u]);
 }
 
 /* ---------- 2) İŞKUR ---------- */
@@ -104,6 +96,256 @@ async function iskTopla(eski) {
   return { satir: [...hepsi.values()], det };
 }
 
+/* ---------- 3) Resmî Gazete, çeşitli ilanlar ---------- */
+const RG = "https://www.resmigazete.gov.tr/ilanlar/eskiilanlar/";
+const gunEkle = (t, n) => new Date(Date.parse(t) + n * 864e5).toISOString().slice(0, 10);
+const iso = (g, a, y) => { a = +a || AY.findIndex(x => buyuk(x) === buyuk(a)) + 1; return a && +g <= 31 ? `${y}-${String(a).padStart(2, "0")}-${String(g).padStart(2, "0")}` : ""; };
+const AYR = "(?:" + AY.join("|") + ")", TR1 = "(\\d{1,2})\\s*[./]\\s*(\\d{1,2})\\s*[./]\\s*(20\\d\\d)", TR2 = `(\\d{1,2})\\s+(${AYR})\\s+(20\\d\\d)`;
+/* İlandaki son başvuru günü. Bulunamazsa "kesin: false" döner, uygulama bunu kullanıcıya söyler. */
+export function sonGun(metin, yayin, gunSay = true) {
+  const t = metin.replace(/[\[\]]/g, " ").replace(/\s+/g, " "), uygun = d => d && d >= yayin && d <= gunEkle(yayin, 120);
+  const D = `(?:${TR1}|${TR2})`;                                    // 14.12.2026 ya da 14 Aralık 2026
+  const oku = (m, i) => m[i] ? iso(m[i], m[i + 1], m[i + 2]) : m[i + 3] ? iso(m[i + 3], m[i + 4], m[i + 5]) : "";
+  const ilk = re => { for (const m of t.matchAll(re)) { const d = oku(m, 1); if (uygun(d) && d >= gunEkle(yayin, 3)) return d; } return ""; };
+  const sonuc = (a, s) => ({ a: a && a >= gunEkle(yayin, -3) && a <= s ? a : yayin, s, kesin: true });
+  let d = ilk(new RegExp(`(?:son\\s+başvuru\\s+(?:tarihi|günü)(?:\\s+olan)?|başvuru(?:ların|nun)?\\s+bitiş\\s+tarihi|başvuru\\s+bitiş)[^.\\d]{0,45}?${D}`, "gi"));
+  const aralik = () => {
+    for (const b of t.matchAll(/başvuru/gi)) {
+      const g = t.slice(Math.max(0, b.index - 170), b.index + 230);
+      for (const m of g.matchAll(new RegExp(`${D}([^]{0,80}?)${D}`, "gi"))) {
+        const a = oku(m, 1), s = oku(m, 8); if (a && uygun(s) && s > a && /başla|[dt][ae]n\b|[-–—]|\bile\b|\bil[aâ]\b/i.test(m[7])) return [a, s];
+      }
+      for (const m of g.matchAll(new RegExp(`(\\d{1,2})(?:\\s*[./]\\s*(\\d{1,2})|\\s+(${AYR}))?\\s*(?:[-–—]|ile|ilâ|ila)\\s*${D}`, "gi"))) {
+        const s = oku(m, 4); if (!uygun(s)) continue;
+        let a = iso(m[1], m[2] || m[3] || s.slice(5, 7), s.slice(0, 4)); if (a > s) a = iso(m[1], m[2] || m[3] || s.slice(5, 7), s.slice(0, 4) - 1);
+        if (a && a >= gunEkle(yayin, -3)) return [a, s];
+      }
+    }
+  };
+  const ar = aralik(); if (ar && (!d || ar[1] === d)) return sonuc(...ar);
+  if (d) return sonuc("", d);
+  for (const b of t.matchAll(/başvuru/gi)) { const m = t.slice(b.index, b.index + 260).match(new RegExp(`${D}[^.]{0,60}?(?:kadar|sona\\s+er|sonuna)`, "i")); const k = m && oku(m, 1); if (uygun(k) && k >= gunEkle(yayin, 3)) return sonuc("", k); }
+  if (gunSay) for (const m of t.matchAll(/(?:yayı[mn]\p{L}*|ilan\p{L}*)[^.]{0,120}?(?:(?<!\d)(\d{1,2})\s*(?:\([^)]{1,16}\)|\)|[’'][a-zçğıöşü]{1,4})?\s*(?:takvim\s+)?gün(?:dür|lük)?|on\s?beş(?:inci)?\s+gün(?:ü|dür|lük)?)(?!\p{L})/giu)) {
+    const n = +(m[1] || 15), yer = t.slice(Math.max(0, m.index - 160), m.index + m[0].length + 90);
+    if (n >= 7 && n <= 60 && /başvur/i.test(yer)) return sonuc("", gunEkle(yayin, n - 1));
+  }
+  return { a: yayin, s: gunEkle(yayin, 20), kesin: false };
+}
+const ekSil = k => k.replace(/:\s*$/, "").replace(/\s*\([^)]*\)$/, "").replace(/\s*Rektörlüğünden$/i, "").replace(/([ıiuüae])n[dt][ae]n$/, "$1").trim();
+export function rgIlan(gun, dosya, metin) {
+  const L = metin.split("\n").map(x => x.replace(/\s+/g, " ").trim()).filter(Boolean), bas = [];
+  L.forEach((x, i) => { if (/(ndan|nden)(\s*\([^)]*\))?\s*:$/.test(x) && x.length < 170) bas.push(i); });
+  const out = [];
+  bas.forEach((i, j) => {
+    let kur = L[i]; if (!/(Bakanlığı|Başkanlığı|Üniversitesi|Kurum|Müdürlüğü|Ajansı|Kurulu|Belediye)/i.test(kur) && i) kur = L[i - 1] + " " + kur;
+    const b = []; for (let k = i + 1; k < L.length && b.length < 4; k++) { if (/[a-zçğıöşü]{2}/.test(L[k].replace(/’n[ıiuü]n|'n[ıiuü]n/g, ""))) break; b.push(L[k]); if (/İLANI?\b|İLÂNI?\b/.test(L[k])) break; }
+    let ad = b.join(" ").replace(/İLÂN/g, "İLAN"); if (!/İLAN/.test(ad) || !/ALIM|ALINACAK|ALACAK|SINAV|TEMİN/.test(ad) || /İPTAL|DÜZELTME|UZATIM|YASAKLAMA|SONUÇ|İHALE|SATIŞ/.test(ad)) return;
+    const gov = L.slice(i + 1 + b.length, bas[j + 1] ?? L.length).join("\n"), il1 = (kur.match(/^(\S+)\s+İli\s+/) || [])[1];
+    kur = ekSil(kur.replace(/^\S+\s+İli\s+/, "").replace(/^.*Bakanlığı\s+(?=.*(?:Genel Müdürlüğü|Başkanlığı|Komutanlığı))/, ""));
+    const K = buyuk(kur), n = +(ad.match(/(?:^|\s)(\d{1,4})\s+(?:ADET\s+)?(?=[A-ZÇĞİÖŞÜ])(?!YILI|SAYILI|GRUP)/) || [])[1] || null;
+    ad = ad.replace(/\s*\([^)]*\)/g, "").replace(/İLK DEFA ATANMAK ÜZERE\s*/, "").replace(/^20\d\d YILI\s*/, "").replace(/^4\/B\s+(?=SÖZLEŞMELİ)/, "").replace(K + " ", "").trim(); if (/^4\/B PERSONEL/.test(ad)) ad = ad.replace("4/B", "SÖZLEŞMELİ");
+    const g = /ÖĞRETİM|ARAŞTIRMA GÖREV|AKADEMİK/.test(ad) ? "akademik" : /İŞÇİ/.test(ad) ? "isci" : /SUBAY|ERBAŞ|SÖZLEŞMELİ ER\b|ASKER/.test(ad) ? "asker" : /SÖZLEŞMELİ|4\/B/.test(ad) || /AJANS/.test(K) || /4\s*\/\s*B|\(B\)\s*fıkrası/.test(gov.slice(0, 900)) ? "sozlesmeli" : "memur";
+    const t = g === "akademik" ? (/ARAŞTIRMA/.test(ad) ? "Araştırma Görevlisi" : /ÜYESİ(?! DIŞINDA)/.test(ad) ? "Öğretim Üyesi" : "Öğretim Görevlisi") : g === "isci" ? "Sürekli İşçi" : g === "asker" ? "ASKERİ PERSONEL" : g === "sozlesmeli" ? (/AJANS/.test(K) ? "Kariyer Sözleşmeli Personel" : "4/B Sözleşmeli Personel") : /YARDIMCI|KONTROLÖR|DENETÇİ|STAJYER/.test(ad) ? "A Grubu Memur (Kariyer Meslek)" : "B Grubu Memur";
+    const il = ILU.get(buyuk(il1 || "")) || ilBul(K), d = sonGun(gov, gun);
+    out.push({ i: "r" + dosya.replace(/\D/g, "") + (j ? "x" + j : ""), k: K, b: ad, g, t, c: kurumTur(K), il: il ? [il] : [], n, a: d.a, s: d.s, ...(d.kesin ? {} : { tb: 1 }), u: RG + gun.slice(0, 4) + "/" + gun.slice(5, 7) + "/" + dosya, x: "rg", yg: gun });
+  });
+  return out;
+}
+let PDFO; const pdfOkuyucu = () => PDFO ??= pdfKur();
+async function pdfKur() {
+  const K = path.join(os.tmpdir(), "atn-pdf"), M = path.join(K, "node_modules/pdfjs-dist/legacy/build/pdf.mjs");
+  if (!fs.existsSync(M)) { fs.mkdirSync(K, { recursive: true }); execFileSync("npm", ["install", "--no-audit", "--no-fund", "--ignore-scripts", "--prefix", K, "pdfjs-dist@4.10.38"], { stdio: "ignore" }); }
+  const L = await import(pathToFileURL(M).href);
+  return async (b, hepsi) => { const d = await L.getDocument({ data: b, verbosity: 0, isEvalSupported: false, useSystemFonts: true }).promise; let s = ""; for (let i = 1; i <= d.numPages; i++) { const c = await (await d.getPage(i)).getTextContent(); s += c.items.map(x => x.str + (x.hasEOL ? "\n" : "")).join("") + "\n"; if (!hepsi && i === 1 && !/ALIM|ALINACAK|ALACAK|SINAV|TEMİN/.test(s)) break; } await d.destroy(); return s; };
+}
+async function rgTopla(onceki, bugun, sonGunu) {
+  const out = new Map(onceki.map(o => [o.i, o])); let oku, islenen = sonGunu || "";
+  for (let g = sonGunu ? gunEkle(sonGunu, 1) : gunEkle(bugun, -15); g <= bugun; g = gunEkle(g, 1)) {
+    const kok = `${RG}${g.slice(0, 4)}/${g.slice(5, 7)}/`; await bekle(ARA);
+    const r = await fetch(`${kok}${g.replace(/-/g, "")}-4.htm`, { headers: KIM, signal: AbortSignal.timeout(45000) });
+    if (r.status === 404) { if (g < bugun) islenen = g; continue; }   // o gün ilan bölümü yok ya da henüz çıkmadı
+    if (!r.ok) throw new Error("resmigazete.gov.tr HTTP " + r.status);
+    const t = new TextDecoder("windows-1254").decode(await r.arrayBuffer());
+    for (const m of t.matchAll(/href="(\d{8}-4-\d+\.pdf)"/g)) {
+      await bekle(ARA / 3);
+      const p = await fetch(kok + m[1], { headers: KIM, signal: AbortSignal.timeout(60000) }); if (p.status === 404) continue; if (!p.ok) throw new Error("resmigazete.gov.tr PDF HTTP " + p.status);
+      const b = new Uint8Array(await p.arrayBuffer()); if (b.length > 3e6) continue;   // taranmış ihale/kurul kararları
+      oku ??= await pdfOkuyucu(); let metin = ""; try { metin = await oku(b); } catch { continue; }
+      for (const o of rgIlan(g, m[1], metin)) out.set(o.i, o);
+    }
+    islenen = g;
+  }
+  return { l: [...out.values()], islenen };
+}
+/* ---------- 4) Kariyer Kapısı ---------- */
+const KK = "https://kariyerkapisi.gov.tr/", KKA = "https://api.kariyerkapisi.gov.tr/api/";
+const kkAl = async (yol, b) => { await bekle(ARA / 2); const r = await fetch(KKA + yol, { method: "POST", headers: { ...KIM, "Content-Type": "application/json" }, body: JSON.stringify(b), signal: AbortSignal.timeout(45000) }); if (!r.ok) throw new Error("kariyerkapisi.gov.tr HTTP " + r.status); return r.status === 204 ? [] : r.json(); };
+const sade = x => buyuk(x).replace(/\s+/g, " ").trim();
+const ATLA = /Görevde Yükselme|Yurt Dışı Eğitim|Belge Başvuru|Tercih|Yeterlik|Merkezi Yerleştirme/i;
+const cumle = k => k.replace(/^TÜRKİYE CUMHURİYETİ DEVLET DEMİRYOLLARI/, "TCDD").replace(/\s*\([^)]*\)$/, "").replace(/ REKTÖRLÜĞÜ$/, "").replace(/(KURULU|KURUMU|ENSTİTÜSÜ) BAŞKANLIĞI$/, "$1").trim();
+/* alt: { guid: [{unvan, ilanBaslik, kontenjanList:[{il,kontenjan}]}] } */
+export function kkIlan(L, alt, eski = new Map()) {
+  const out = [];
+  for (const o of L) {
+    if (ATLA.test(o.ilanTuru) || !o.bitTarih) continue;
+    const ham = sade(o.kurumAdi), K = cumle(ham); let b = sade(o.ilanBaslik); if (/SÖZLÜ SINAV|SONUÇ|İPTAL|GÖREVDE YÜKSELME/.test(b)) continue;
+    for (let d = 0; d < 3; d++) for (const on of [ham, K]) if (b.startsWith(on)) b = b.slice(on.length).replace(/^['’]?(?:NDEN|NDAN|DEN|DAN)?[\s\-–—:]+/, "");
+    b = b.replace(/^REKTÖRLÜĞÜ(?:[’']?N?DEN)?[\s\-–]+/, "").replace(/\s*\/ SÖZLEŞMELİ PERSONEL İLANLAR$/, "").replace(/\(?\d{1,2}[. ](?:\d{1,2}|[A-ZÇĞİÖŞÜ]+)[. ]20\d\d\)?( TARİHLİ)?/g, "").replace(/\(657 SAYILI[^)]*\)\s*/, "").replace(/^20\d\d YILI\s+/, "").replace(/\s+20\d\d$/, "").replace(/ALIMII\b/, "ALIMI").replace(/\s+/g, " ").replace(/^[\s\-–]+|[\s\-–]+$/g, "") || "PERSONEL ALIMI";
+    const g = /YARDIMCI|KONTROLÖR/.test(b) ? "memur" : /İşçi/i.test(o.ilanTuru) ? "isci" : /Asker/.test(o.ilanTuru) ? "asker" : /Öğretim|Araştırma/.test(o.ilanTuru) ? "akademik" : /Sözleşmeli/.test(o.ilanTuru) ? "sozlesmeli" : "memur";
+    const t = g === "memur" ? (/YARDIMCI|KONTROLÖR/.test(b) || /A Grubu/.test(o.ilanTuru) ? "A Grubu Memur (Kariyer Meslek)" : /Hakim/.test(o.ilanTuru) ? "Hakim ve Savcı" : "B Grubu Memur") : g === "asker" ? "ASKERİ PERSONEL" : g === "isci" ? "Sürekli İşçi" : g === "akademik" ? (/Araştırma/.test(o.ilanTuru) ? "Araştırma Görevlisi" : /Üyesi/.test(o.ilanTuru) ? "Öğretim Üyesi" : "Öğretim Görevlisi") : /AJANS/.test(K) ? "Kariyer Sözleşmeli Personel" : "4/B Sözleşmeli Personel";
+    const e = eski.get("k" + o.guid), A = alt[o.guid], il = new Set(), kd = new Map(); let top = 0;
+    for (const x of A || []) { const u = sade(x.unvan || x.ilanBaslik); for (const k of x.kontenjanList || []) { const q = +k.kontenjan || 0; top += q; kd.set(u, (kd.get(u) || 0) + q); const y = sade(k.il); if (/BAKANLIK MERKEZ/.test(y)) il.add("Ankara"); else for (const w of y.split(/[^A-ZÇĞİÖŞÜ]+/)) { if (ILU.has(w)) il.add(ILU.get(w)); if (w === "İL" && il.size) break; } } }
+    const n = top || (A ? null : e?.n) || (b.match(/(\d+) ENGELLİ - (\d+)/) ? +RegExp.$1 + +RegExp.$2 : +(b.match(/(?:^|\s)(\d{1,4}) (?:ADET |KİŞİLİK )?(?!YIL|DÖNEM)[A-ZÇĞİÖŞÜ]/) || [])[1]) || null;
+    const ilk = ilBul(K), iller = A ? [...il] : e?.il || [];
+    out.push({ i: "k" + o.guid, k: K, b, g, t, c: kurumTur(K), il: iller.length ? iller : ilk ? [ilk] : [], n, a: o.basTarih.slice(0, 10), s: o.bitTarih.slice(0, 10), u: o.ilanTipi === 1 ? KK + "IlanDetay?i=" + o.guid : /^https:/.test(o.basvuruLinki || "") ? o.basvuruLinki : KK + "isealim", x: "kk", ...(A ? kd.size && { kd: [...kd] } : e?.kd && { kd: e.kd }) });
+  }
+  return out;
+}
+async function kkTopla(onceki) {
+  const { searchIlan: L } = await kkAl("ilan/GetIseAlimPage", { krM_ID: 0, searchText: "", il: "0", ilanTuru: "0" }); if (!Array.isArray(L)) throw new Error("kariyerkapisi.gov.tr yanıtı değişmiş");
+  const e = new Map(onceki.map(o => [o.i, o])), alt = {};
+  for (const o of L) if (o.ilanTipi === 1 && !ATLA.test(o.ilanTuru) && !e.get("k" + o.guid)?.kd) try { const a = await kkAl("altilan/GetAltIlanInfoByIlanIdPublic", { ilanGuid: o.guid }); if (Array.isArray(a)) alt[o.guid] = a; } catch { /* sayı ve il sonraki turda gelir */ }
+  return kkIlan(L, alt, e);
+}
+
+/* ---------- 5) Kendi sitesinde ilan veren kurumlar ---------- */
+const sayfa = async (u, ad) => { await bekle(ARA); const r = await fetch(u, { headers: KIM, signal: AbortSignal.timeout(45000) }); if (!r.ok) throw new Error(`${ad} HTTP ${r.status}`); return r; };
+export function msbIlan(h) {
+  const m = h.match(/new vis\.DataSet\((\[[^]*?\])\)/); if (!m) throw new Error("personeltemin.msb.gov.tr sayfası değişmiş");
+  const M = "https://personeltemin.msb.gov.tr", yol = new Map([...h.matchAll(/(\/AnaSayfa\/DuyuruDetay\/\?id=[\w-]+)[^]{0,400}?<h3>([^]*?)<\/h3>/g)].map(x => [sade(coz(x[2])), M + x[1]]));
+  return JSON.parse(m[1]).filter(o => /^\d{4}-\d\d-\d\d/.test(o.end || "")).map(o => { const b = sade(coz(o.title || o.content)).replace(/\s*\d\d\/\d\d\/\d{4} - \d\d\/\d\d\/\d{4}$/, ""); return { i: "m" + o.id, k: "MİLLİ SAVUNMA BAKANLIĞI", b, g: /MEMUR/.test(b) ? "memur" : /İŞÇİ/.test(b) ? "isci" : "asker", t: /MEMUR/.test(b) ? "B Grubu Memur" : "ASKERİ PERSONEL", c: "bakanlik", il: [], n: null, a: o.start.slice(0, 10), s: o.end.slice(0, 10), u: yol.get(b) || M + "/AnaSayfa/Teminler", x: "msb" }; }).filter(o => !/SONUÇ|GEÇİŞ|ÇAĞRI|KESİN KAYIT|ÖĞRENCİ/.test(o.b));
+}
+/* Sitelerin robots.txt kuralına uyulur: yasaklı yollar (ör. /kurumlar altındaki PDF'ler) okunmaz, ilan yine linkiyle gösterilir. */
+const ROBOT = new Map();
+export const robotKural = t => { if (/<html|<!doctype/i.test(t)) return []; const K = []; let bende = false, kural = false; for (const x of t.split(/\r?\n/)) { const m = x.replace(/#.*/, "").match(/^\s*(user-agent|disallow|allow)\s*:\s*(.*?)\s*$/i); if (!m) continue; const a = m[1].toLowerCase(); if (a === "user-agent") { if (kural) { bende = false; kural = false; } if (m[2] === "*" || /ataniyosun/i.test(m[2])) bende = true; } else { kural = true; if (bende && m[2]) K.push([a === "allow", new RegExp("^" + m[2].replace(/[.+?^{}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\\?\$$/, "$")), m[2].length]); } } return K; };
+export const robotIzin = (K, yol) => { const u = K.filter(k => k[1].test(yol)).sort((a, b) => b[2] - a[2] || b[0] - a[0])[0]; return !u || u[0]; };
+async function izinli(u) {
+  const { origin, pathname, search } = new URL(u);
+  if (!ROBOT.has(origin)) ROBOT.set(origin, fetch(origin + "/robots.txt", { headers: KIM, signal: AbortSignal.timeout(20000) }).then(r => r.ok ? r.text() : "").catch(() => "").then(robotKural));
+  return robotIzin(await ROBOT.get(origin), pathname + search);
+}
+/* ad: kaynak kodu, k: kurum, u: duyuru sayfası, yon: tarih başlıktan önce mi ("on") sonra mı ("son"), kesin: son günü yazmayan gösterilmez, alt: başlıktaki alt kurum adı kullanılır */
+const BK = "BAKANLIĞI";
+export const DUYURU = [
+  { ad: "diy", k: "DİYANET İŞLERİ BAŞKANLIĞI", u: "https://insankaynaklari.diyanet.gov.tr/", yon: "son" },
+  { ad: "meb", k: "MİLLİ EĞİTİM " + BK, u: "https://personel.meb.gov.tr/", kesin: true },
+  { ad: "sg", k: "SAHİL GÜVENLİK KOMUTANLIĞI", u: "https://www.sg.gov.tr/duyurular", yon: "on" },
+  { ad: "jan", k: "JANDARMA GENEL KOMUTANLIĞI", u: "https://www.jandarma.gov.tr/duyurular", yon: "on" },
+  { ad: "egm", k: "EMNİYET GENEL MÜDÜRLÜĞÜ", u: "https://www.egm.gov.tr/duyurular", yon: "on" },
+  { ad: "goc", k: "GÖÇ İDARESİ BAŞKANLIĞI", u: "https://www.goc.gov.tr/duyurular", yon: "on" },
+  { ad: "afa", k: "AFET VE ACİL DURUM YÖNETİMİ BAŞKANLIĞI", u: "https://www.afad.gov.tr/duyurular", yon: "on" },
+  { ad: "ici", k: "İÇİŞLERİ " + BK, u: "https://www.icisleri.gov.tr/duyurular", yon: "on" },
+  { ad: "adl", k: "ADALET " + BK, u: "https://www.adalet.gov.tr/" },
+  { ad: "ail", k: "AİLE VE SOSYAL HİZMETLER " + BK, u: "https://www.aile.gov.tr/duyurular" },
+  { ad: "cal", k: "ÇALIŞMA VE SOSYAL GÜVENLİK " + BK, u: "https://www.csgb.gov.tr/duyurular/" },
+  { ad: "dis", k: "DIŞİŞLERİ " + BK, u: "https://www.mfa.gov.tr/default.tr.mfa" },
+  { ad: "cev", k: "ÇEVRE, ŞEHİRCİLİK VE İKLİM DEĞİŞİKLİĞİ " + BK, u: "https://csb.gov.tr/duyurular" },
+  { ad: "ktb", k: "KÜLTÜR VE TURİZM " + BK, u: "https://www.ktb.gov.tr/TR-97181/duyurular.html", kesin: true },
+  { ad: "tic", k: "TİCARET " + BK, u: "https://ticaret.gov.tr/duyurular" },
+  { ad: "uab", k: "ULAŞTIRMA VE ALTYAPI " + BK, u: "https://www.uab.gov.tr/duyurular/", alt: true },
+  { ad: "gsb", k: "GENÇLİK VE SPOR " + BK, u: "https://gsb.gov.tr/tr/duyurular" },
+  { ad: "sgk", k: "SOSYAL GÜVENLİK KURUMU", u: "https://www.sgk.gov.tr/duyuru" },
+  { ad: "tei", k: "TÜRKİYE ELEKTRİK İLETİM A.Ş. (TEİAŞ)", u: "https://www.teias.gov.tr/duyurular" },
+  { ad: "eua", k: "ELEKTRİK ÜRETİM A.Ş. (EÜAŞ)", u: "https://www.euas.gov.tr/duyurular", yon: "on" },
+  { ad: "bot", k: "BOTAŞ", u: "https://www.botas.gov.tr/Kategori/duyurular/2" },
+  { ad: "ttk", k: "TÜRKİYE TAŞKÖMÜRÜ KURUMU", u: "https://www.taskomuru.gov.tr/ttk/tumduyurular/", yon: "on" },
+  { ad: "tig", k: "TARIM İŞLETMELERİ GENEL MÜDÜRLÜĞÜ (TİGEM)", u: "https://www.tigem.gov.tr/Duyuru", yon: "son" },
+  { ad: "tur", k: "TÜRASAŞ", u: "https://www.turasas.gov.tr/basin/duyurular" },
+  { ad: "kiy", k: "KIYI EMNİYETİ GENEL MÜDÜRLÜĞÜ", u: "https://www.kiyiemniyeti.gov.tr/haberler_duyurular", yon: "son" },
+  { ad: "eti", k: "ETİ MADEN İŞLETMELERİ GENEL MÜDÜRLÜĞÜ", u: "https://www.etimaden.gov.tr/duyurular" },
+  { ad: "sek", k: "TÜRKİYE ŞEKER FABRİKALARI A.Ş. (TÜRKŞEKER)", u: "https://www.turkseker.gov.tr/?ModulID=9&MenuID=52", yon: "on" },
+  { ad: "tmo", k: "TOPRAK MAHSULLERİ OFİSİ", u: "https://www.tmo.gov.tr/" },
+  { ad: "cay", k: "ÇAY İŞLETMELERİ GENEL MÜDÜRLÜĞÜ (ÇAYKUR)", u: "https://www.caykur.gov.tr/Pages/Duyuru/TumDuyurular.aspx" },
+  { ad: "dhm", k: "DEVLET HAVA MEYDANLARI İŞLETMESİ (DHMİ)", u: "https://www.dhmi.gov.tr/Sayfalar/DuyurularListesi.aspx" },
+  { ad: "ilb", k: "İLLER BANKASI A.Ş.", u: "https://www.ilbank.gov.tr/duyurular" },
+  { ad: "zir", k: "ZİRAAT BANKASI", u: "https://www.ziraatbank.com.tr/tr/bankamiz/insan-kaynaklari/acik-pozisyonlar", kesin: true, g: "sirket" }];
+const KISI = "PERSONEL|İŞÇİ|MEMUR|SÖZLEŞMELİ|MÜHENDİS|UZMAN|MÜFETTİŞ|DENETÇİ|DENETMEN|KONTROLÖR|AVUKAT|TEKNİKER|TEKNİSYEN|HEMŞİRE|MUHASEBECİ|PİLOT|ERBAŞ|SUBAY|\\bER\\b|BEKÇİ|GÜVENLİK GÖREVLİ|ŞOFÖR|ANTRENÖR|ÖĞRETMEN|HAKİM|KADRO|KİŞİLİK|ENGELLİ|POLİS";
+const ALIM = new RegExp(`(?:${KISI}).{0,70}(?:ALIM|TEMİN|ALINACA|ALACAK)|(?:UZMAN|MÜFETTİŞ|DENETÇİ|DENETMEN|KONTROLÖR)\\S* YARDIMCI\\S*.{0,40}(?:SINAV|İLAN|DUYURU)|MEMURLU\\S*.{0,30}GİRİŞ SINAV|MURAKIPLIK SINAVI|HAZIRLIK EĞİTİMİ BAŞVURU|POMEM.{0,40}BAŞVURU|PMYO.{0,40}BAŞVURU`);
+const DEGIL = /SONUÇ|SONUCU|GÖREVDE YÜKSELME|[UÜ]NVAN DEĞİŞİKLİĞİ|POZİSYON DEĞİŞİKLİĞİ|YER DEĞİŞTİRME|İPTAL|YEDEK|YERLEŞTİRME|YERLEŞEN|SÖZLÜ|UYGULAMALI SINAV|MÜLAKAT|GİRİŞ BELGE|TERCİH|GEÇİŞ|İTİRAZ|KESİN|İHALE|SATIN|HİZMET[İ]? ALIM|MAL ALIM|MALZEME|EVRAK|BELGELER|HAK KAZANAN|KAZANAN|ATAMA(?:LARI|SI)|KURA(?:SI)?\b.*(?:TARİH|DUYURU)|SINAV (?:YER|TARİH)|SORU VE CEVAP|SINAV SORU|GENELGE|SIKÇA SORULAN|BAŞVURU VE SONUÇ|STAJ|ETAP|İŞE BAŞLAT|BELGE TESLİM|PUANLARI|NOTER|AÇIKLANM|CEVAP ANAHTAR/;
+const AYK = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];
+const gunler = (t, bugun) => { const tam = gunlerTam(t); if (tam.length || !bugun) return tam; return [...t.matchAll(/(?<![\d.])(\d{1,2})\s+(Oca|Şub|Mar|Nis|May|Haz|Tem|Ağu|Eyl|Eki|Kas|Ara)(?![a-zçğıöşü])/gi)].map(q => { const a = AYK.findIndex(x => buyuk(x) === buyuk(q[2])) + 1, y = +bugun.slice(0, 4), d = iso(q[1], a, y); return d > bugun ? iso(q[1], a, y - 1) : d; }); };
+const gunlerTam = t => [...t.replace(/(?<!\d)(20\d\d)-(\d\d)-(\d\d)(?!\d)/g, "$3.$2.$1").matchAll(/(?<!\d)(\d{1,2})\s*[.\/\s-]\s*(0?[1-9]|1[0-2]|Oca|Şub|Mar|Nis|May|Haz|Tem|Ağu|Eyl|Eki|Kas|Ara)(?:[a-zçğıöşü]*)\s*[.\/,\s-]\s*(20\d\d)/gi)].map(q => iso(q[1], +q[2] || AYK.findIndex(a => buyuk(a) === buyuk(q[2])) + 1, q[3])).filter(Boolean);
+export function duyuruListe(S, h, bugun) {
+  const out = new Map(), duz = h.replace(/<(script|style|svg)[^]*?<\/\1>/gi, " ").replace(/<!--[^]*?-->/g, " "), gecerli = l => l.filter(d => d <= bugun);
+  for (const m of duz.matchAll(/<a\b([^>]*?)href=["']([^"']+)["']([^>]*)>([^]*?)<\/a>/gi)) {
+    if (/^(?:#|javascript|mailto|tel)/i.test(m[2])) continue;
+    const ic = coz(m[4]), ttl = coz(((m[1] + m[3]).match(/title=["']([^"']+)["']/i) || [])[1] || "");
+    let on = coz(duz.slice(Math.max(0, m.index - 420), m.index));
+    const bos = /^(?:İNDİR|DETAY|DEVAM|DAHA FAZLA|İNCELE|TIKLAY)/.test(sade(ic)) && duz.slice(Math.max(0, m.index - 900), m.index).split(/<[^>]+>/).map(coz).filter(x => x.length > 14).pop();   // "İndir" gibi düğmelerde başlık hemen üsttedir
+    let b = bos ? sade(bos) : sade((/\.\.\.|…/.test(ic) || !ic) && ttl.length > ic.length ? ttl : ic).replace(/\[\.\.\.\]/g, " ");
+    b = b.replace(/DUYURU DETAYI İÇİN TIKLAYIN\.?/g, "").replace(/^[-–•\s]*/, "").replace(/^\d{1,2}[.\s]+(?:\d\d|[A-ZÇĞİÖŞÜ]{3,8})[.\s]+20\d\d(?:\s+\d\d:\d\d)?(?:\s+(?:PAZARTESİ|SALI|ÇARŞAMBA|PERŞEMBE|CUMARTESİ|CUMA|PAZAR))?\s*/, "").replace(/[\s\-–]*\(?\d{1,2}[.\s]+(?:\d\d|[A-ZÇĞİÖŞÜ]{3,8})[.\s]+20\d\d\)?(?:\s*\/?\s*\d\d:\d\d)?(?:\s+PERSONEL GENEL MÜDÜRLÜĞÜ)?$/, "").replace(/\s*(?:\.\.\.|…)$/, "").replace(/\s+/g, " ").trim();
+    const ilk3 = b.split(" ").slice(0, 3).join(" "); if (ilk3.length > 8 && b.lastIndexOf(ilk3) > 0) b = b.slice(b.lastIndexOf(ilk3));   // kısaltılmış başlık + tam başlık
+    if (b.length < 17 || /^PERSONEL (?:TEMİNİ|ALIM)\S*$|ALIMLARI$/.test(b) || b.length > 260 || !ALIM.test(b) || DEGIL.test(b)) continue;
+    let u; try { u = new URL(coz(m[2]).trim(), S.u).href; } catch { continue; } if (!/^https?:/.test(u)) continue;
+    if (bos) on = on.slice(0, on.lastIndexOf(bos) + 1 || undefined);
+    const son = coz(duz.slice(m.index + m[0].length, m.index + m[0].length + 700));
+    const yg = gecerli(gunler(ic + " " + ttl))[0] || (S.yon === "on" ? gecerli(gunler(on.slice(-90), bugun)).pop() : S.yon === "son" ? gecerli(gunler(son.slice(0, 260)))[0] : "") || (u.match(/_(20\d\d)_(\d\d)_(\d\d)_/) || []).slice(1, 4).join("-") || "", v = out.get(u);
+    if (!v || b.length > v.b.length || !v.yg) out.set(u, { id: u, b: v && v.b.length > b.length ? v.b : b, yg: yg || v?.yg || "", u });
+  }
+  return [...out.values()];
+}
+export function duyuruIlan(S, o, metin, bugun) {
+  const yg = o.yg || bugun, d = sonGun(metin || "", yg, !!o.yg), g = S.g || (/İŞÇİ/.test(o.b) ? "isci" : /ERBAŞ|SUBAY|\bER TEMİN/.test(o.b) ? "asker" : /SÖZLEŞMELİ|4\/B/.test(o.b) ? "sozlesmeli" : "memur");
+  let k = S.k, b = o.b; const alt = S.alt && b.match(/^(.*?(?:GENEL MÜDÜRLÜĞÜ|BAŞKANLIĞI))(?:NE|NA|NÜN|NIN)?\s+(?:BAĞLI İŞYERLERİNE\s+)?(?:TEFTİŞ KURULU BAŞKANLIĞI\s+)?(.{12,})$/); if (alt) { k = alt[1]; b = alt[2]; }
+  b = b.replace(/^T\.C\. /, ""); for (const on of [k, k.replace(/ \(.*/, "")]) if (b.startsWith(on)) b = b.slice(on.length).replace(/^['’]?(?:NA|NE|NDAN|NDEN|NIN|NİN)?[\s\-–]+/, ""); b = b.replace(/^20\d\d YILI\s+/, "") || o.b;
+  const n = +(sade(metin || "").replace(/(\d)\.(\d{3})(?!\d)/g, "$1$2").match(/TOPLAM(?:DA)?\s+(\d{1,5})\s*(?:\([^)]*\)\s*)?(?:ADET |KİŞİ|KADRO|PERSONEL|MUHASEBECİ|UZMAN|SÖZLEŞMELİ|ÖĞRETMEN|İŞÇİ)/) || b.match(/^(\d{1,4}) (?:ADET |KİŞİLİK )?(?:SÜREKLİ |DAİMİ |SÖZLEŞMELİ )?(?:İŞÇİ|PERSONEL|MEMUR|MÜHENDİS|UZMAN|AVUKAT)/) || [])[1] || null;
+  return { i: S.ad + createHash("md5").update(o.id).digest("hex").slice(0, 8), k, b, g, t: g === "asker" ? "ASKERİ PERSONEL" : g === "isci" ? "Sürekli İşçi" : g === "sirket" ? "Kamu şirketi personeli" : g === "sozlesmeli" ? "4/B Sözleşmeli Personel" : /YARDIMCI/.test(b) ? "A Grubu Memur (Kariyer Meslek)" : "B Grubu Memur", c: kurumTur(k), il: [], n, a: d.a, s: d.s, ...(d.kesin ? {} : { tb: 1 }), u: o.u, x: S.ad, yg };
+}
+async function duyuruTopla(S, onceki, bugun) {
+  const ad = new URL(S.u).hostname; if (!await izinli(S.u)) throw new Error(ad + " otomatik okumaya kapalı (robots.txt)");
+  const e = new Map(onceki.map(o => [o.u, o])), h = await (await sayfa(S.u, ad)).text(), out = []; let yeni = 0;
+  if ((h.match(/<a\b/gi) || []).length < 5) throw new Error(ad + " sayfası okunamadı");
+  for (const o of duyuruListe(S, h, bugun)) {
+    if (e.has(o.u)) { out.push(e.get(o.u)); continue; }
+    if ((o.yg && o.yg < gunEkle(bugun, -60)) || ++yeni > 8) continue;
+    let m = "";
+    try {
+      const pdfOku = async u => { if (!await izinli(u)) return ""; const b = new Uint8Array(await (await sayfa(u, ad)).arrayBuffer()); return b.length < 6e6 ? (await pdfOkuyucu())(b, true) : ""; };
+      if (/\.pdf(?:$|\?)/i.test(o.u)) m = await pdfOku(o.u);
+      else if (await izinli(o.u)) {
+        const t = (await (await sayfa(o.u, ad)).text()).replace(/<(script|style|svg)[^]*?<\/\1>/gi, " "); m = coz(t);
+        const pdf = [...t.matchAll(/href=["']([^"']+\.pdf)["'][^>]*>([^]*?)<\/a>/gi)].find(x => !/KVKK|AYDINLATMA|GİZLİLİK|ÇEREZ|POLİTİKA/.test(buyuk(coz(x[2]) + x[1])));
+        if (pdf) m += "\n" + await pdfOku(new URL(coz(pdf[1]).trim(), o.u).href);
+      }
+    } catch { /* tarih "ilanda" diye gösterilir */ }
+    const q = duyuruIlan(S, o, m, bugun); if (!q.tb || (o.yg && !S.kesin && !/UZAT/.test(q.b))) out.push(q);   // ne yayın günü ne son günü belli olan eski duyuru gösterilmez
+  }
+  return out;
+}
+/* TUSAŞ'ın kariyer sayfası: son gün sayfada açık yazıyor. Genel başvuru havuzları ilan sayılmaz. */
+export function tusasIlan(h) {
+  const out = new Map();
+  for (const m of h.replace(/<(script|style|svg)[^]*?<\/\1>/gi, " ").matchAll(/<a\b[^>]*href=["'](https:\/\/kariyer\.tusas\.com\/ilan-detay\/([^"']+))["'][^>]*>([^]*?)<\/a>/gi)) {
+    const x = m[3].match(/<h\d[^>]*>([^]*?)<\/h\d>/i), t = coz(m[3]), s = t.match(/Son başvuru:\s*([A-ZÇŞa-zçğıöşü]{3})\S*\s+(\d{1,2})\s+(20\d\d)/); if (!s) continue;
+    const ay = AYK.findIndex(a => buyuk(a) === buyuk(s[1].slice(0, 3))) + 1, b = sade(x ? coz(x[1]) : (t.match(/(?:Mühendis|Teknisyen|İdari İşler)\s+(.+?)\s+(?:Ankara|Kocaeli|İstanbul|İzmir|Eskişehir)\b/) || [])[1] || ""); if (!ay || !b || /GENEL BAŞVURU|BEYİN GÖÇÜ/.test(b)) continue;
+    const il = IL.filter(i => new RegExp(`(?<!\\p{L})${i}(?!\\p{L})`, "u").test(t.replace(x ? coz(x[1]) : "", ""))).slice(0, 3);
+    out.set(m[2], { i: "tus" + createHash("md5").update(m[2]).digest("hex").slice(0, 8), k: "TUSAŞ", b, g: "sirket", t: "Kamu şirketi personeli", c: "diger", il, n: null, a: "", s: iso(s[2], ay, s[3]), u: m[1], x: "tus" });
+  }
+  return [...out.values()];
+}
+
+/* Aynı ilan birden çok kaynakta varsa en ayrıntılısı kalır */
+const kAnahtar = k => buyuk(k).replace(/CUMHURBAŞKANLIĞI\s+/, "").replace(/\([^)]*\)/g, "").replace(/T\.C\.|TÜRKİYE CUMHURİYETİ|BAŞKANLIĞI|REKTÖRLÜĞÜ|GENEL MÜDÜRLÜĞÜ|İŞLETMESİ/g, "").replace(/DEVLET DEMİRYOLLARI/, "TCDD").replace(/[^A-ZÇĞİÖŞÜ]/g, "");
+const BOS = /^(YILI?|DÖNEM|TEMİNİ?|ALIM|ALIMI|ALACAK|İLANI?|DUYURU|DUYURUSU|SINAVI?|SINAV|GİRİŞ|YARIŞMA|PERSONEL|ADET|MSB|VE|VEYA|İLE|EN|AZ|İÇİN)$/;
+const kok = b => new Set(buyuk(b).split(/[^A-ZÇĞİÖŞÜ]+/).filter(w => w.length > 1 && !BOS.test(w)).map(w => w.slice(0, 5)));
+const benzer = (a, b) => { const A = kok(a), B = kok(b), k = Math.min(A.size, B.size); return k > 0 && [...A].filter(w => B.has(w)).length / k >= .7; };
+const SIRA = ["iskur", "kk", "sbb", "msb", "rg"], SR = x => { const i = SIRA.indexOf(x); return i < 0 ? 3.5 : i; };
+export function rgAyikla(l) {
+  const fark = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) / 864e5, iskur = l.filter(o => o.x === "iskur").map(o => o.k).join(" "), al = [];
+  for (const o of [...l].sort((a, b) => SR(a.x) - SR(b.x))) {
+    if (o.x !== "iskur" && o.x !== "sbb" && o.g === "isci" && [/TCDD|DEMİRYOL/, /PETROL/].some(q => q.test(o.k) && q.test(iskur))) continue;   // İŞKUR'da kadro kadro var
+    const ayni = al.some(v => {
+      if (v.x === o.x || kAnahtar(v.k) !== kAnahtar(o.k) || !(v.g === o.g || /AJANS/.test(v.k))) return false;
+      const yakin = fark(v.s, o.s) <= 2 || (o.tb && fark(v.a, o.yg) <= 21); if (!yakin) return false;
+      if (o.x === "rg") return true;
+      if (SR(o.x) >= 3 || o.g === "asker") return benzer(v.b, o.b);
+      return v.n && o.n ? v.n === o.n : true;
+    });
+    if (!ayni) al.push(o);
+  }
+  return al;
+}
+
 /* ---------- birleştirme ---------- */
 const GRUP = k => /Memur|YARGI/.test(k) ? "memur" : /Sözleşmeli/.test(k) ? "sozlesmeli" : /Öğretim|Araştırma/.test(k) ? "akademik" : /İşçi/.test(k) ? "isci" : /ASKER/.test(k) ? "asker" : "";
 export function sbbIlan(K, bugun) {
@@ -117,7 +359,7 @@ export function sbbIlan(K, bugun) {
     if (b === "SÜRE UZATIM İLANI") b = "SÖZLEŞMELİ PERSONEL ALIMINDA SÜRE UZATIMI";
     b = buyuk(b.replace("ü", "Ü")).replace("ALICAK", "ALACAK").replace(/\([İA-Z]+\) ADET /, "").replace(/ALINACAKTIR\.?/, "ALACAK");
     const g = GRUP(kat) || (/SÖZLEŞMELİ/.test(b) ? "sozlesmeli" : /İŞÇİ/.test(b) ? "isci" : /ÖĞRETİM|ARAŞTIRMA GÖR/.test(b) ? "akademik" : "memur"), a = tarih(m[2], m[3], bugun), s = tarih(m[4], m[5], bugun), il = ilBul(k);
-    out.push({ i: "s" + crypto.createHash("md5").update(k + b + a).digest("hex").slice(0, 10), k, b, g, t: kat || "Sözleşmeli Personel", c: kurumTur(k), il: il ? [il] : [], n, a, s, u: SBB + u, x: "sbb" });
+    out.push({ i: "s" + createHash("md5").update(k + b + a).digest("hex").slice(0, 10), k, b, g, t: kat || "Sözleşmeli Personel", c: kurumTur(k), il: il ? [il] : [], n, a, s, u: SBB + u, x: "sbb" });
   }
   return out;
 }
@@ -154,18 +396,23 @@ export async function calistir(simdi = trGun()) {
   try { eski = JSON.parse(fs.readFileSync(CIKTI, "utf8").replace(/^[\s\S]*?window\.ATN_ILAN=/, "").replace(/;\s*$/, "")); } catch { /* ilk çalışma */ }
   const ADIT = { lis: "Lisans", onl: "Önlisans", ort: "Ortaöğretim (Lise ve Dengi)" };
   for (const o of eski.ilanlar) if (o.bl) { o._b = o.bl.map(x => eski.bolumler[x][0] + "|" + (eski.bolumler[x][3] || ADIT[eski.bolumler[x][1]])); delete o.bl; }
-  const { sbb, iskur } = eski.kaynak || {}, kaynak = { ...(sbb && { sbb }), ...(iskur && { iskur }) }, hata = [], l = [];
+  const kaynak = { ...eski.kaynak }, hata = [], l = [];
   const dene = async (ad, enAz, f) => {
     const onceki = eski.ilanlar.filter(o => o.x === ad);
-    try { const y = await f(onceki); if (y.length < enAz) throw new Error(`beklenenden az ilan: ${y.length}`); l.push(...y); kaynak[ad] = { t: simdi.t, s: simdi.s }; console.log(`✓ ${ad}: ${y.length} ilan`); }
+    try { const y = await f(onceki); if (y.length < enAz) throw new Error(`beklenenden az ilan: ${y.length}`); l.push(...y); kaynak[ad] = { ...kaynak[ad], t: simdi.t, s: simdi.s }; console.log(`✓ ${ad}: ${y.length} ilan`); }
     catch (e) { hata.push(ad); l.push(...onceki); console.log(`::warning::${ad} okunamadı (${e.message}). Önceki ${onceki.length} ilan korundu.`); }
   };
-  await dene("sbb", 10, async () => sbbIlan(await sbbTopla(), simdi.t));
+  l.push(...eski.ilanlar.filter(o => o.x === "sbb"));
+  await dene("kk", 5, kkTopla);
+  await dene("rg", 1, async once => { const r = await rgTopla(once, simdi.t, kaynak.rg?.gun); kaynak.rg = { ...kaynak.rg, gun: r.islenen }; return r.l; });
   await dene("iskur", 1, async once => { const e = new Map(once.map(o => [o.no, o])), r = await iskTopla(e); return iskIlan(r.satir, r.det, e); });
-  const gor = new Set(), son = tekle(l).filter(o => o.s >= simdi.t && !gor.has(o.i) && gor.add(o.i));
-  fs.writeFileSync(CIKTI, yazdir(son, kaynak, hata.length === 2 ? { t: eski.guncelleme, s: eski.saat } : simdi));
+  await dene("msb", 0, async () => msbIlan(await (await sayfa("https://personeltemin.msb.gov.tr/", "personeltemin.msb.gov.tr")).text()));
+  await dene("tus", 0, async () => { const u = "https://kariyer.tusas.com/acik-pozisyonlarimiz", h = await (await sayfa(u, "kariyer.tusas.com")).text(); if (!/ilan-detay/.test(h)) throw new Error("kariyer.tusas.com sayfası değişmiş"); return tusasIlan(h); });
+  await Promise.all(DUYURU.map(S => dene(S.ad, 0, once => duyuruTopla(S, once, simdi.t))));
+  const gor = new Set(), son = rgAyikla(tekle(l)).filter(o => o.s >= simdi.t && !gor.has(o.i) && gor.add(o.i));
+  fs.writeFileSync(CIKTI, yazdir(son, kaynak, ["kk", "rg", "iskur"].every(x => hata.includes(x)) ? { t: eski.guncelleme, s: eski.saat } : simdi));
   console.log(`Toplam ${son.length} ilan yazıldı.`);
-  if (hata.includes("sbb") && hata.includes("iskur")) { console.log("::error::Resmî sitelerin ikisi de okunamadı."); process.exitCode = 1; }
+  if (["kk", "rg", "iskur"].every(x => hata.includes(x))) { console.log("::error::Ana kaynakların hiçbiri okunamadı."); process.exitCode = 1; }
   return son;
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) await calistir();

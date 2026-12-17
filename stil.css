@@ -180,3 +180,6 @@ a.ana{text-decoration:none}.bol svg{display:block;width:100%;height:auto;margin-
 dialog{background:var(--bg)}.bilgi{background:var(--lac);color:#fff;border-radius:22px}
 .cetvel i.s{background:var(--kir)}
 .marka{height:34px;width:auto;display:block}
+.gun.belirsiz{background:#eef1f6;color:var(--soluk)}.gun.belirsiz small{color:var(--soluk)}
+.kadroSay{display:flex;justify-content:space-between;gap:16px;padding:9px 0;border-bottom:1px solid #e2e7f0}
+a.kadroSay{color:#143a7a;font-weight:600;text-decoration:none;padding:13px 0}
