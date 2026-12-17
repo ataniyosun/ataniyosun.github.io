@@ -41,10 +41,11 @@ async function araHalka(u) {
   }
   ARACI.set(k, pem); return pem;
 }
-function sabirli(u, o, ca, tur = 0) {
+function sabirli(u, o, ca, tur = 0, cerez = new Map()) {
   return new Promise((ok, ret) => {
-    const U = new URL(u), r = (U.protocol === "http:" ? http : https).request(U, { method: o.method || "GET", headers: { ...o.headers, "Accept-Encoding": "identity", ...(o.body && { "Content-Length": Buffer.byteLength(o.body) }) }, timeout: 45000, family: 4, agent: false, ...(ca && { ca }) }, y => {
-      if (y.statusCode >= 300 && y.statusCode < 400 && y.headers.location && tur < 5) { y.resume(); const n = new URL(y.headers.location, U); return ok(n.host === U.host ? sabirli(n.href, o, ca, tur + 1) : istek(n.href, { ...o, signal: undefined })); }
+    const U = new URL(u), r = (U.protocol === "http:" ? http : https).request(U, { method: o.method || "GET", headers: { ...o.headers, ...(cerez.size && { Cookie: [...cerez].map(([a, b]) => a + "=" + b).join("; ") }), "Accept-Encoding": "identity", ...(o.body && { "Content-Length": Buffer.byteLength(o.body) }) }, timeout: 45000, family: 4, agent: false, ...(ca && { ca }) }, y => {
+      for (const c of y.headers["set-cookie"] || []) { const [a, ...b] = c.split(";")[0].split("="); cerez.set(a.trim(), b.join("=")); }
+      if (y.statusCode >= 300 && y.statusCode < 400 && y.headers.location && tur < 5) { y.resume(); const n = new URL(y.headers.location, U); return ok(n.host === U.host ? sabirli(n.href, o, ca, tur + 1, cerez) : istek(n.href, { ...o, signal: undefined })); }
       const p = []; y.on("data", d => p.push(d)); y.on("error", ret); y.on("end", () => ok(new Response([204, 304].includes(y.statusCode) ? null : Buffer.concat(p), { status: y.statusCode, headers: [["content-type", y.headers["content-type"] || ""], ...(y.headers["set-cookie"] || []).map(c => ["set-cookie", c])] })));
     });
     r.on("timeout", () => r.destroy(Object.assign(new Error("zaman aşımı"), { code: "ZAMAN_ASIMI" }))); r.on("error", ret); if (o.body) r.write(o.body); r.end();
@@ -231,7 +232,7 @@ export function kkIlan(L, alt, eski = new Map()) {
   const out = [];
   for (const o of L) {
     if (ATLA.test(o.ilanTuru) || !o.bitTarih) continue;
-    const ham = sade(o.kurumAdi), K = cumle(ham); let b = sade(o.ilanBaslik); if (/SÖZLÜ SINAV|SONUÇ|İPTAL|GÖREVDE YÜKSELME/.test(b)) continue;
+    const ham = sade(o.kurumAdi), K = cumle(ham); let b = sade(o.ilanBaslik); if (/ÖSYM MERKEZİ YERLEŞTİRME|SÖZLÜ SINAV|SONUÇ|İPTAL|GÖREVDE YÜKSELME/.test(b)) continue;
     for (let d = 0; d < 3; d++) for (const on of [ham, K]) if (b.startsWith(on)) b = b.slice(on.length).replace(/^['’]?(?:NDEN|NDAN|DEN|DAN)?[\s\-–—:]+/, "");
     b = b.replace(/^REKTÖRLÜĞÜ(?:[’']?N?DEN)?[\s\-–]+/, "").replace(/\s*\/ SÖZLEŞMELİ PERSONEL İLANLAR$/, "").replace(/\(?\d{1,2}[. ](?:\d{1,2}|[A-ZÇĞİÖŞÜ]+)[. ]20\d\d\)?( TARİHLİ)?/g, "").replace(/\(657 SAYILI[^)]*\)\s*/, "").replace(/^20\d\d YILI\s+/, "").replace(/\s+20\d\d$/, "").replace(/ALIMII\b/, "ALIMI").replace(/\s+/g, " ").replace(/^[\s\-–]+|[\s\-–]+$/g, "") || "PERSONEL ALIMI";
     const g = /YARDIMCI|KONTROLÖR/.test(b) ? "memur" : /İşçi/i.test(o.ilanTuru) ? "isci" : /Asker/.test(o.ilanTuru) ? "asker" : /Öğretim|Araştırma/.test(o.ilanTuru) ? "akademik" : /Sözleşmeli/.test(o.ilanTuru) ? "sozlesmeli" : "memur";
@@ -300,8 +301,7 @@ export const DUYURU = [
   { ad: "tmo", k: "TOPRAK MAHSULLERİ OFİSİ", u: "https://www.tmo.gov.tr/" },
   { ad: "cay", k: "ÇAY İŞLETMELERİ GENEL MÜDÜRLÜĞÜ (ÇAYKUR)", u: "https://www.caykur.gov.tr/Pages/Duyuru/TumDuyurular.aspx" },
   { ad: "dhm", k: "DEVLET HAVA MEYDANLARI İŞLETMESİ (DHMİ)", u: "https://www.dhmi.gov.tr/Sayfalar/DuyurularListesi.aspx" },
-  { ad: "ilb", k: "İLLER BANKASI A.Ş.", u: "https://www.ilbank.gov.tr/duyurular" },
-  { ad: "zir", k: "ZİRAAT BANKASI", u: "https://www.ziraatbank.com.tr/tr/bankamiz/insan-kaynaklari/acik-pozisyonlar", kesin: true, g: "sirket" }];
+  { ad: "ilb", k: "İLLER BANKASI A.Ş.", u: "https://www.ilbank.gov.tr/duyurular" }];
 const KISI = "PERSONEL|İŞÇİ|MEMUR|SÖZLEŞMELİ|MÜHENDİS|UZMAN|MÜFETTİŞ|DENETÇİ|DENETMEN|KONTROLÖR|AVUKAT|TEKNİKER|TEKNİSYEN|HEMŞİRE|MUHASEBECİ|PİLOT|ERBAŞ|SUBAY|\\bER\\b|BEKÇİ|GÜVENLİK GÖREVLİ|ŞOFÖR|ANTRENÖR|ÖĞRETMEN|HAKİM|KADRO|KİŞİLİK|ENGELLİ|POLİS";
 const ALIM = new RegExp(`(?:${KISI}).{0,70}(?:ALIM|TEMİN|ALINACA|ALACAK)|(?:UZMAN|MÜFETTİŞ|DENETÇİ|DENETMEN|KONTROLÖR)\\S* YARDIMCI\\S*.{0,40}(?:SINAV|İLAN|DUYURU)|MEMURLU\\S*.{0,30}GİRİŞ SINAV|MURAKIPLIK SINAVI|HAZIRLIK EĞİTİMİ BAŞVURU|POMEM.{0,40}BAŞVURU|PMYO.{0,40}BAŞVURU`);
 const DEGIL = /SONUÇ|SONUCU|GÖREVDE YÜKSELME|[UÜ]NVAN DEĞİŞİKLİĞİ|POZİSYON DEĞİŞİKLİĞİ|YER DEĞİŞTİRME|İPTAL|YEDEK|YERLEŞTİRME|YERLEŞEN|SÖZLÜ|UYGULAMALI SINAV|MÜLAKAT|GİRİŞ BELGE|TERCİH|GEÇİŞ|İTİRAZ|KESİN|İHALE|SATIN|HİZMET[İ]? ALIM|MAL ALIM|MALZEME|EVRAK|BELGELER|HAK KAZANAN|KAZANAN|ATAMA(?:LARI|SI)|KURA(?:SI)?\b.*(?:TARİH|DUYURU)|SINAV (?:YER|TARİH)|SORU VE CEVAP|SINAV SORU|GENELGE|SIKÇA SORULAN|BAŞVURU VE SONUÇ|STAJ|ETAP|İŞE BAŞLAT|BELGE TESLİM|PUANLARI|NOTER|AÇIKLANM|CEVAP ANAHTAR/;
@@ -379,6 +379,7 @@ export function rgAyikla(l) {
     if (o.x !== "iskur" && o.x !== "sbb" && o.g === "isci" && [/TCDD|DEMİRYOL/, /PETROL/].some(q => q.test(o.k) && q.test(iskur))) continue;   // İŞKUR'da kadro kadro var
     const ayni = al.some(v => {
       if (v.x === o.x && o.x === "rg" && v.k === o.k && v.b === o.b && v.s === o.s && v.u === o.u) return true;   // tek PDF içinde aynı başlık
+      if (o.x === "rg" && v.x === "kk" && v.g === o.g && o.k.length > 12 && v.b.includes(o.k) && (o.tb || fark(v.s, o.s) <= 2)) return true;   // bakanlığın alt birimi adına verilmiş ilan
       if (v.x === o.x || kAnahtar(v.k) !== kAnahtar(o.k) || !(v.g === o.g || /AJANS/.test(v.k))) return false;
       const yakin = fark(v.s, o.s) <= 2 || (o.tb && fark(v.a, o.yg) <= 21); if (!yakin) return false;
       if (o.x === "rg") return true;

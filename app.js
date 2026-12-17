@@ -23,8 +23,8 @@ const b=t=>`<span class="b ${t}" aria-hidden="true"></span>`;
 
 /* ---------- sabitler ---------- */
 const TERCIH={ad:"KPSS-2026/2",bas:"2026-12-17",son:"2026-12-24"};
-const TUR={memur:["Memur","KPSS ya da kurum sınavıyla"],sozlesmeli:["Sözleşmeli personel","4/B ve kurumsal sözleşmeli"],isci:["İşçi","Bakanlıklar, KİT’ler ve diğer kurumlar"],akademik:["Akademik","Öğretim üyesi, öğretim ve araştırma görevlisi"],asker:["Askerî","Subay, uzman erbaş, sözleşmeli er"],sirket:["Kamu şirketi","TUSAŞ, Ziraat Bankası gibi kurumların kendi alımları"]};
-const KENDIN=[["Bankalar ve şirketler",[["Halkbank","https://kariyer.halkbank.com.tr/"],["VakıfBank","https://www.vakifbank.com.tr/tr/bankamiz/hakkimizda/insan-kaynaklari/kariyer"],["Merkez Bankası","https://www.tcmb.gov.tr/"],["Türk Hava Yolları","https://careers.turkishairlines.com/tr-TR/acik-pozisyonlar"],["TRT","https://kariyer.trt.net.tr/acik-pozisyonlar.html"],["PTT","https://www.ptt.gov.tr/duyurular"],["TÜRKSAT","https://www.turksat.com.tr/yetenek-yonetimi"],["MKE","https://kariyer.mke.gov.tr/ilanlar"],["HAVELSAN","https://www.havelsan.com/"],["STM","https://www.stm.com.tr/tr"],["TCDD Taşımacılık","https://www.tcddtasimacilik.gov.tr/"],["Türkiye Kömür İşletmeleri","https://www.tki.gov.tr/"]]],["Bakanlıklar ve kurumlar",[["Polis Akademisi","https://www.pa.edu.tr/duyurular"],["TÜBİTAK","https://kariyer.tubitak.gov.tr/"],["Sağlık Bakanlığı","https://yhgm.saglik.gov.tr/"],["Hazine ve Maliye Bakanlığı","https://www.hmb.gov.tr/"],["Sanayi ve Teknoloji Bakanlığı","https://www.sanayi.gov.tr/"],["Tarım ve Orman Bakanlığı","https://www.tarimorman.gov.tr/"],["Enerji Bakanlığı","https://enerji.gov.tr/"]]]];
+const TUR={memur:["Memur","KPSS ya da kurum sınavıyla"],sozlesmeli:["Sözleşmeli personel","4/B ve kurumsal sözleşmeli"],isci:["İşçi","Bakanlıklar, KİT’ler ve diğer kurumlar"],akademik:["Akademik","Öğretim üyesi, öğretim ve araştırma görevlisi"],asker:["Askerî","Subay, uzman erbaş, sözleşmeli er"],sirket:["Kamu şirketi","TUSAŞ gibi şirketlerin kendi alımları"]};
+const KENDIN=[["Bankalar ve şirketler",[["Ziraat Bankası","https://www.ziraatbank.com.tr/"],["Halkbank","https://kariyer.halkbank.com.tr/"],["VakıfBank","https://www.vakifbank.com.tr/tr/bankamiz/hakkimizda/insan-kaynaklari/kariyer"],["Merkez Bankası","https://www.tcmb.gov.tr/"],["Türk Hava Yolları","https://careers.turkishairlines.com/tr-TR/acik-pozisyonlar"],["TRT","https://kariyer.trt.net.tr/acik-pozisyonlar.html"],["PTT","https://www.ptt.gov.tr/duyurular"],["TÜRKSAT","https://www.turksat.com.tr/yetenek-yonetimi"],["MKE","https://kariyer.mke.gov.tr/ilanlar"],["HAVELSAN","https://www.havelsan.com/"],["STM","https://www.stm.com.tr/tr"],["TCDD Taşımacılık","https://www.tcddtasimacilik.gov.tr/"],["Türkiye Kömür İşletmeleri","https://www.tki.gov.tr/"]]],["Bakanlıklar ve kurumlar",[["Polis Akademisi","https://www.pa.edu.tr/duyurular"],["TÜBİTAK","https://kariyer.tubitak.gov.tr/"],["Sağlık Bakanlığı","https://yhgm.saglik.gov.tr/"],["Hazine ve Maliye Bakanlığı","https://www.hmb.gov.tr/"],["Sanayi ve Teknoloji Bakanlığı","https://www.sanayi.gov.tr/"],["Tarım ve Orman Bakanlığı","https://www.tarimorman.gov.tr/"],["Enerji Bakanlığı","https://enerji.gov.tr/"]]]];
 const YER={bakanlik:"Bakanlıklar",belediye:"Belediyeler",universite:"Üniversiteler",diger:"Diğer kurumlar"};
 const DUZ={lisans:["Lisans","P3","bölüm"],onlisans:["Ön lisans","P93","program"],ortaogretim:["Ortaöğretim (lise)","P94","alan"],ilkogretim:["İlkokul ya da ortaokul","",""]};
 const DS=["ortaogretim","onlisans","lisans"],ONEK={lisans:"lis-",onlisans:"onl-",ortaogretim:"ort-"};
@@ -41,7 +41,7 @@ const kaydet=()=>{try{localStorage.setItem(ANAHTAR,JSON.stringify(S))}catch(e){}
 const G={sekme:"bugun",donem:null,suz:"hepsi",sira:"puan",goster:30,ara:""};
 const pAnahtar=()=>S.sinav==="ekpss"?"ekpss-"+S.duzey:S.duzey;
 const puanim=()=>S.sinav==="yok"?null:sayi(S.puan[pAnahtar()]);
-const sonDonem=()=>S.sinav==="ekpss"?"ekpss-2026":"2026-1";
+const sonDonem=()=>S.sinav==="ekpss"?"ekpss-2026":"2026-2";
 const puanTuru=()=>S.sinav==="yok"?"":S.sinav==="ekpss"?"EKPSS":DUZ[S.duzey]?.[1]||"";
 const osymVar=()=>S.sinav!=="yok"&&S.duzey!=="ilkogretim";
 
@@ -49,7 +49,7 @@ const osymVar=()=>S.sinav!=="yok"&&S.duzey!=="ilkogretim";
 const VERI={},bekle={};
 const yukle=id=>bekle[id]||(bekle[id]=new Promise((ok,ret)=>{const s=document.createElement("script");s.src="data/"+DONEM[id].dosya;
   s.onload=()=>{(window.KPSS_ARSIV||[]).splice(0).forEach(ac);ok()};s.onerror=()=>{delete bekle[id];s.remove();ret(Error("veri"))};document.head.append(s)}));
-function ac(a){const Z=a.sozluk,K=a.kodlar,id=a.donem.id;
+function ac(a){const Z=a.sozluk,K=a.kodlar,id=a.donem.id;Object.values(K).forEach(d=>{if(d.programlar)d.programlar=d.programlar.map(p=>p==="ort-6038-1 M"?"ort-6038-1":p)});
   VERI[id]={K,meta:Object.assign(DONEM[id],a.donem),kadro:a.kadrolar.map(r=>{const kk=r[12].split(" ").filter(c=>K[c]);const hamIl=Z.il[r[6]];
     const k={id:id+":"+r[0],kod:r[0],donem:id,duzey:DS[r[1]],kurum:baslik(Z.kurum[r[3]]),unvan:baslik(Z.unvan[r[5]]),istihdam:baslik(Z.istihdam[r[4]]),
       il:hamIl==="MERKEZ"?"Merkez":bas(kucult(hamIl.replace(/\s*\(.*$/,""))),ilce:baslik(Z.ilce[r[7]]),adet:r[11],yerlesen:r[14],taban:sayi(r[16]),tavan:sayi(r[17]),kodlar:kk,
@@ -63,6 +63,9 @@ const dizin=()=>{if(IX)return IX;IX=new Map;for(const v of Object.values(VERI))f
 const gecmis=k=>(dizin().get(k.genis)||[]).filter(x=>DONEM[x.donem].sira<DONEM[k.donem].sira&&x.taban).map(x=>({k:x,tam:x.tam===k.tam})).sort((a,c)=>DONEM[c.k.donem].sira-DONEM[a.k.donem].sira||c.tam-a.tam);
 /* karşılaştırılan taban: kadronun kendi sonucu, yoksa birebir aynı kadronun son sonucu */
 const esas=k=>{if(k.taban)return{t:k.taban,d:k.donem};const g=gecmis(k).find(x=>x.tam);return g?{t:g.k.taban,d:g.k.donem}:null};
+/* tercihi süren dönemde kadronun kendi tabanı yok: birebir aynısı, o da yoksa en yakın tarihli benzeri gösterilir */
+const acikDonem=id=>DONEM[id].tamamlandi===false;
+const olcu=k=>{const e=esas(k);if(e)return e;if(!acikDonem(k.donem))return null;const g=gecmis(k)[0];return g?{t:g.k.taban,d:g.k.donem,benzer:true}:null};
 
 /* ---------- uygunluk ---------- */
 function bak(k){
@@ -110,12 +113,12 @@ const gecerli=id=>eslesen(id).filter(r=>r.durum!=="yok");
 /* ---------- küçük parçalar ---------- */
 const bilgiVer=m=>{const e=$("#bilgi");e.textContent=m;e.hidden=false;clearTimeout(bilgiVer.z);bilgiVer.z=setTimeout(()=>e.hidden=true,2600)};
 const yuzde=p=>Math.max(0,Math.min(100,(p-50)*2));
-function cetvel(k){const p=puanim(),g=gecmis(k).filter(x=>x.tam),e=k.taban;let h="";for(let i=50;i<=100;i+=10)h+=`<i style="left:${yuzde(i)}%"></i>`;
+function cetvel(k){const p=puanim(),h0=gecmis(k),ht=h0.filter(x=>x.tam),g=ht.length||!acikDonem(k.donem)?ht:h0,e=k.taban;let h="";for(let i=50;i<=100;i+=10)h+=`<i style="left:${yuzde(i)}%"></i>`;
   g.slice(0,4).forEach(x=>h+=`<i class="t" style="left:${yuzde(x.k.taban)}%"></i>`);if(e)h+=`<i class="t son" style="left:${yuzde(e)}%"></i>`;if(p)h+=`<i class="s" style="left:${yuzde(p)}%"></i>`;
   return`<div class="cetvel" aria-hidden="true">${h}</div>`}
-function fark(k){const e=esas(k),p=puanim();if(!e)return`<span>Taban puan oluşmamış</span>`;
+function fark(k){const e=olcu(k),p=puanim();if(!e)return`<span>${acikDonem(k.donem)?"Geçmiş tabanı yok, ilk kez açılıyor olabilir":"Taban puan oluşmamış"}</span>`;
   const ad=DONEM[e.d].kisaAd.replace("KPSS-","").replace("2026-EKPSS","2026").replace("2025-EKPSS","2025");
-  let s=`<span>${esc(ad)} tabanı <b class="num">${yaz(e.t)}</b></span>`;if(p){const f=p-e.t;s+=Math.abs(f)<.005?`<b class="num">Tabanla aynı</b>`:`<b class="num ${f<0?"alti":""}">${yaz(Math.abs(f))} puan ${f<0?"altındasın":"üstündesin"}</b>`}return s}
+  let s=`<span>${e.benzer?"Benzer kadro, ":""}${esc(ad)} tabanı <b class="num">${yaz(e.t)}</b></span>`;if(p){const f=p-e.t;s+=Math.abs(f)<.005?`<b class="num">Tabanla aynı</b>`:`<b class="num ${f<0?"alti":""}">${yaz(Math.abs(f))} puan ${f<0?"altındasın":"üstündesin"}</b>`}return s}
 const kisaSart=(r)=>{const K=VERI[r.k.donem].K,a=r.belge.filter(x=>!x.d).map(x=>K[x.c].kisa||"Ek şart");if(r.cins==="kontrol")a.unshift(r.k.cins==="E"?"Yalnızca erkek":"Yalnızca kadın");if(r.metin)a.unshift("Mezuniyet şartı");return a};
 const durumYazi=r=>r.durum==="uygun"?"Şartları karşılıyorsun":r.durum==="yok"?"Bir şartı karşılamıyorsun":"Kontrol et: "+(a=>a.slice(0,2).join(", ")+(a.length>2?` ve ${a.length-2} şart daha`:""))(kisaSart(r));
 const yerYazi=k=>`<b>${esc(k.il)}</b>${k.ilce&&norm(k.ilce)!==norm(k.il)?" / "+esc(k.ilce):""}, ${k.adet} kişi`;
@@ -153,7 +156,7 @@ const ilerlenir=()=>{const q=sorular()[S.adim][0];return q==="tur"?S.tur.length>
 function acilisTazele(){const s=$("#acilis .sayac");if(s)s.innerHTML=sayacYaz();const i=$("[data-ileri]");if(i)i.disabled=!ilerlenir()}
 
 /* ---------- bugün ---------- */
-function formCiz(rs){const p=puanim(),ts=rs.map(r=>r.k.taban).filter(Boolean).sort((a,c)=>a-c);if(!ts.length)return"";
+function formCiz(rs){const p=puanim(),ts=rs.map(r=>olcu(r.k)?.t).filter(Boolean).sort((a,c)=>a-c);if(!ts.length)return"";
   const en=p?Math.min(ts[0],p):ts[0],A=Math.max(0,Math.floor(en/2)*2),Z=100,kova=2,n=(Z-A)/kova,kutu=Array.from({length:n},()=>[]);
   ts.forEach(t=>kutu[Math.min(n-1,Math.floor((t-A)/kova))].push(t));const mx=Math.max(...kutu.map(x=>x.length)),kat=Math.max(1,Math.ceil(mx/10)),R=Math.min(8,340/n/2-1),W=360,ad=R*2+2.2,sut=(W-20)/n,yuk=Math.ceil(mx/kat)*ad,y0=yuk+30;let s="";
   kutu.forEach((c,i)=>{const x=10+sut*(i+.5);for(let j=0;j*kat<c.length;j++){const t=c[Math.min(c.length-1,j*kat+(kat>>1))],d=p&&t<=p;s+=`<circle cx="${x.toFixed(1)}" cy="${(y0-R-3-j*ad).toFixed(1)}" r="${(R-.8).toFixed(1)}" fill="${d?"var(--kalem)":"none"}" stroke="${d?"var(--kalem)":"var(--formcizgi)"}" stroke-width="1.600"/>`}});
@@ -166,8 +169,8 @@ function takvim(){const g=bugun(),x=gunNo(TERCIH.bas)-g,y=gunNo(TERCIH.son)-g;if
   return`<section class="takvim"><div class="en"><b>${k}</b><p>${m}</p></div></section>`}
 function bugunSayfa(){const g0=bugun(),l=sanaIlan().sort((a,c)=>basladi(c.i)-basladi(a.i)||!!c.r.bol-!!a.r.bol||(a.i.s<c.i.s?-1:1)),hafta=l.filter(x=>basladi(x.i)&&!x.i.tb&&gunNo(x.i.s)-g0<=7).length,nt=t=>l.filter(x=>x.i.g===t).length,kat=Math.max(1,Math.ceil(Math.max(...S.tur.map(nt))/13));
   const sat=S.tur.map(t=>`<button class="turs" data-turgit="${t}"><span>${TUR[t][0]}</span><span class="toplar" aria-hidden="true">${'<i></i>'.repeat(Math.ceil(nt(t)/kat))}</span><b class="num">${nt(t)}</b></button>`).join("");
-  let osym="";if(osymVar()){const id=sonDonem(),g=gecerli(id),p=puanim(),ts=g.filter(r=>r.k.taban),gec=p?ts.filter(r=>r.k.taban<=p).length:0,ad=DONEM[id].kisaAd;
-    osym=`<section class="bol kutu"><h2>${!g.length?`${esc(ad)} kılavuzunda sana uyan kadro yok`:p&&ts.length?gec?`Puanın ${ts.length} ÖSYM kadrosunun ${gec} tanesinde tabanı geçiyor`:`ÖSYM kadrolarında en yakın taban senden ${yaz(Math.min(...ts.map(r=>r.k.taban))-p)} puan yüksek`:`Sana uyan ${g.length} ÖSYM kadrosu var`}</h2><p class="kucuk">${esc(ad)} kılavuzuna göre.</p>${g.length?formCiz(g)+`<button class="ikinci" style="width:100%;margin-top:16px" data-sekme="kadro">${g.length} kadroyu gör</button>`:`<button class="ikinci" style="margin-top:14px" data-ben>Bilgilerimi düzenle</button>`}</section>`}
+  let osym="";if(osymVar()){const id=sonDonem(),g=gecerli(id),p=puanim(),acik=acikDonem(id),ts=g.map(r=>olcu(r.k)?.t).filter(Boolean),gec=p?ts.filter(t=>t<=p).length:0,ad=DONEM[id].kisaAd;
+    osym=`<section class="bol kutu"><h2>${!g.length?`${esc(ad)} kılavuzunda sana uyan kadro yok`:p&&ts.length?gec?acik?`Sana uyan ${g.length} kadro var, ${gec} tanesinde geçmiş tabanı geçiyorsun`:`Puanın ${ts.length} ÖSYM kadrosunun ${gec} tanesinde tabanı geçiyor`:acik?`Sana uyan ${g.length} kadro var, geçmiş tabanların en yakını senden ${yaz(Math.min(...ts)-p)} puan yüksek`:`ÖSYM kadrolarında en yakın taban senden ${yaz(Math.min(...ts)-p)} puan yüksek`:`Sana uyan ${g.length} ÖSYM kadrosu var`}</h2><p class="kucuk">${esc(ad)} kılavuzuna göre.${acik&&g.length?` Bu dönemin tabanları sonuçlar açıklanınca belli olacak. ${ts.length} kadronun geçmiş tabanı var.`:""}</p>${g.length?formCiz(g)+`<button class="ikinci" style="width:100%;margin-top:16px" data-sekme="kadro">${g.length} kadroyu gör</button>`:`<button class="ikinci" style="margin-top:14px" data-ben>Bilgilerimi düzenle</button>`}</section>`}
   return`${S.sinav==="kpss"&&osymVar()?takvim():""}<section class="kutu"><h1>Sana göre ${l.length} ilan var</h1><p>${hafta?`${hafta} tanesi bu hafta kapanıyor. `:""}Listede toplam ${acikIlan().length} ilan duruyor.</p><div class="turler">${sat}</div>${kat>1?`<p class="kucuk">Her yuvarlak yaklaşık ${kat} ilan</p>`:""}<button class="ana" style="margin-top:16px" data-turgit="">İlanları gör</button></section>
   <section class="bol kutu"><h2>Önce bunlara bak</h2><p class="kucuk">Bölümünü arayanlar ve süresi azalanlar. Son güncelleme: ${guncel()}.</p>${l.slice(0,5).map(ilanSatir).join("")||`<p class="bos">Seçimlerine uyan ilan yok. Bilgilerine tür ya da il eklemeyi dene.</p>`}</section>${osym}
   <p class="en kucuk" style="padding-block:26px">Atanıyosun bir devlet kurumu değildir. İlanlar Kariyer Kapısı, Resmî Gazete, İŞKUR ve kurumların kendi sitelerinden, kadrolar ÖSYM kılavuzlarından alınır. Geçmiş tabanlar atanma garantisi vermez. Başvurmadan önce resmî ilanı oku.</p>`}
@@ -211,13 +214,13 @@ function kadroSayfa(){if(!osymVar())return`<div class="en"><div class="baslik"><
   return`<div class="en"><div class="baslik"><h1>ÖSYM kadroları</h1><select class="donem" id="donem" aria-label="Dönem">${og("merkezi","Merkezî atamalar")}${og("bakanlik","Bakanlık alımları")}${og("ekpss","EKPSS")}</select></div><div id="kadroGovde">${VERI[id]?kadroListe():`<p class="bos">Dönem yükleniyor…</p>`}</div></div>`}
 function kadroListe(){const id=G.donem,hep=gecerli(id),u=hep.filter(r=>r.durum==="uygun"),q=norm(G.ara.trim());let l=G.suz==="uygun"?u:G.suz==="kontrol"?hep.filter(r=>r.durum==="kontrol"):hep;
   if(q)l=l.filter(r=>norm(r.k.unvan+" "+r.k.kurum+" "+r.k.ilce).includes(q));
-  const p=puanim(),t=r=>esas(r.k)?.t??0;l=[...l].sort(G.sira==="dusuk"?(a,c)=>(t(a)||999)-(t(c)||999):G.sira==="adet"?(a,c)=>c.k.adet-a.k.adet:G.sira==="il"?(a,c)=>a.k.il.localeCompare(c.k.il,"tr"):(a,c)=>{const s=r=>{const x=t(r);return!x?1e3:p?(x<=p?p-x:100+x-p):-x};return s(a)-s(c)});
+  const p=puanim(),t=r=>olcu(r.k)?.t??0;l=[...l].sort(G.sira==="dusuk"?(a,c)=>(t(a)||999)-(t(c)||999):G.sira==="adet"?(a,c)=>c.k.adet-a.k.adet:G.sira==="il"?(a,c)=>a.k.il.localeCompare(c.k.il,"tr"):(a,c)=>{const s=r=>{const x=t(r);return!x?1e3:p?(x<=p?p-x:100+x-p):-x};return s(a)-s(c)});
   const sz=(k,ad,n,t)=>`<button data-suz="${k}" aria-pressed="${G.suz===k}">${b(G.suz===k?"dolu":"")}${ad} ${n}</button>`,m=VERI[id].meta;
   return`<div class="suz" role="group" aria-label="Süz">${sz("hepsi","Hepsi",hep.length)}${sz("uygun","Uygun",u.length)}${sz("kontrol","Kontrol et",hep.length-u.length)}</div>
   <input class="ara" id="kadroAra" type="search" autocomplete="off" aria-label="Kurum veya unvan ara" placeholder="Kurum veya unvan ara" value="${esc(G.ara)}" style="margin-top:14px">
   <div class="siralama"><span class="kucuk" id="kadroSay">${l.length} kadro</span><select id="sira" aria-label="Sıralama">${[["puan",p?"Puanıma en yakın":"Tabanı en yüksek"],["dusuk","Tabanı en düşük"],["adet","En çok kişi alan"],["il","İle göre"]].map(([v,a])=>`<option value="${v}" ${G.sira===v?"selected":""}>${a}</option>`).join("")}</select></div>
   <div id="kartlar">${l.slice(0,G.goster).map(kart).join("")||`<div class="bos"><h3>Bu seçimle kadro çıkmadı</h3><p>${q?"Aramayı temizle ya da":"Daha fazla il seç ya da"} başka bir dönem dene.</p><button class="ikinci" data-ben>Bilgilerimi düzenle</button></div>`}${l.length>G.goster?`<button class="ikinci" style="width:100%;margin-top:16px" data-daha>${Math.min(30,l.length-G.goster)} kadro daha göster</button>`:""}</div>
-  <p class="kucuk" style="padding-top:20px">Kaynak: ÖSYM ${esc(m.kisaAd)} kılavuzu (${esc(m.kilavuzTarihi)}) ve sonuçları (${esc(m.sonucTarihi)}).</p>`}
+  <p class="kucuk" style="padding-top:20px">Kaynak: ÖSYM ${esc(m.kisaAd)} kılavuzu (${esc(m.kilavuzTarihi)})${m.sonucTarihi?` ve sonuçları (${esc(m.sonucTarihi)})`:`. Tercihler ${tarih(m.tercihSon)} günü 23.59’da bitiyor. Gösterilen tabanlar önceki dönemlere ait`}.</p>`}
 const bul=kid=>{const[d]=kid.split(":");return VERI[d]?.kadro.find(k=>k.id===kid)};
 
 /* ---------- kadro ayrıntısı ---------- */
@@ -231,8 +234,8 @@ function ayrinti(k){const r=bak(k)||{k,es:[],belge:k.belge.map(c=>({c,d:S.belge[
   <button class="${listede(k.id)?"ikinci var":"ana"}" style="width:100%;margin-top:18px" data-ekle="${esc(k.id)}">${listede(k.id)?"Listende":"Listeme ekle"}</button>
   <h3>Şartlar</h3>${sart(r.es.length?(r.metin?"yarim":"dolu"):"yok",r.es.length?esc([...new Set(r.es.map(x=>progAd(x.p)))].join(", ")):"Seçtiğin bölüm uymuyor",esc([...new Set((r.es.length?r.es.map(x=>x.c):k.mez.slice(0,3)))].map(c=>acikla(K[c])).join(" ")))}
   ${k.cins?sart(dn(r.cins==="kontrol"?"":r.cins),k.cins==="E"?"Yalnızca erkek adaylar":"Yalnızca kadın adaylar",r.cins==="var"?"Uyuyor":r.cins==="yok"?"Uymuyor":"Cinsiyetini belirtmedin"):""}${r.belge.map(x=>sart(dn(x.d),esc(K[x.c].kisa||"Ek şart"),dy(x.d)+". "+esc(acikla(K[x.c])),K[x.c].detay)).join("")}${k.info.map(c=>`<div class="sart"><span class="b" style="visibility:hidden"></span><div>${esc(K[c].kisa||"Bilgi")}<small>${esc(acikla(K[c]))}</small>${K[c].detay?`<details><summary>Kılavuzdaki şartlar</summary><pre>${esc(K[c].detay)}</pre></details>`:""}</div></div>`).join("")}
-  <h3>Taban puanlar</h3>${k.taban?`<div class="gec"><span>${esc(m.kisaAd)}</span><b class="num">${yaz(k.taban,5)}</b><span>${k.yerlesen}/${k.adet} kişi</span></div>`:`<p>${esc(m.kisaAd)} döneminde taban puan oluşmadı.</p>`}${g.slice(0,8).map(x=>`<div class="gec"><span>${esc(DONEM[x.k.donem].kisaAd)}</span><b class="num">${yaz(x.k.taban,5)}</b><span>${x.k.yerlesen}/${x.k.adet} kişi</span>${x.tam?"":`<small>Benzer kadro: ilçesi ya da şartları farklı</small>`}</div>`).join("")}<p class="kucuk" style="margin-top:10px">Taban puanlar her dönem değişir, atanma garantisi vermez.</p>
-  <h3>Resmî kaynak</h3><div class="kaynak">${kay.map(([u,a])=>`<a href="${esc(u)}" target="_blank" rel="noopener">${a} (ÖSYM)</a>`).join("")}</div><p class="kucuk" style="margin-top:10px">Kılavuz ${esc(m.kilavuzTarihi)}, sonuçlar ${esc(m.sonucTarihi)}.</p>`)}
+  <h3>Taban puanlar</h3>${k.taban?`<div class="gec"><span>${esc(m.kisaAd)}</span><b class="num">${yaz(k.taban,5)}</b><span>${k.yerlesen}/${k.adet} kişi</span></div>`:`<p>${acikDonem(k.donem)?`${esc(m.kisaAd)} tabanı, yerleştirme sonuçları açıklanınca belli olacak.${g.length?" Önceki dönemler:":" Bu kadronun önceki dönemlerde tabanı yok."}`:`${esc(m.kisaAd)} döneminde taban puan oluşmadı.`}</p>`}${g.slice(0,8).map(x=>`<div class="gec"><span>${esc(DONEM[x.k.donem].kisaAd)}</span><b class="num">${yaz(x.k.taban,5)}</b><span>${x.k.yerlesen}/${x.k.adet} kişi</span>${x.tam?"":`<small>Benzer kadro: ilçesi ya da şartları farklı</small>`}</div>`).join("")}<p class="kucuk" style="margin-top:10px">Taban puanlar her dönem değişir, atanma garantisi vermez.</p>
+  <h3>Resmî kaynak</h3><div class="kaynak">${kay.map(([u,a])=>`<a href="${esc(u)}" target="_blank" rel="noopener">${a} (ÖSYM)</a>`).join("")}</div><p class="kucuk" style="margin-top:10px">Kılavuz ${esc(m.kilavuzTarihi)}${m.sonucTarihi?`, sonuçlar ${esc(m.sonucTarihi)}`:", sonuçlar henüz açıklanmadı"}.</p>`)}
 
 /* ---------- liste ---------- */
 function listeSayfa(){const l=S.liste.map(x=>({x,k:bul(x.id)}));
