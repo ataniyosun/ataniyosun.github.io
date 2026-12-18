@@ -188,3 +188,7 @@ dialog .govde{position:relative}
 .paketSec .kucuk{color:#c9d5ec}.paketSec b{font-size:24px;color:#fff}.paketSec b small{font-size:13px;font-weight:600;color:#c9d5ec}
 .paketSec[aria-checked=true]{background:#fff;border-color:#fff;color:var(--lac)}.paketSec[aria-checked=true] .kucuk,.paketSec[aria-checked=true] b small{color:var(--soluk)}.paketSec[aria-checked=true] b{color:var(--lac)}
 .rozet{position:absolute;top:-11px;right:10px;background:var(--kir);color:#fff;font-size:12px;font-weight:750;border-radius:999px;padding:3px 9px}
+
+.disKaynak{margin-top:22px}.disKaynak h3{font-size:17px;margin-bottom:4px}.disKaynak>.kucuk{margin-bottom:10px}
+.disKart{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;border-radius:16px;background:var(--bg);box-shadow:var(--golge);margin-top:10px;color:inherit;text-decoration:none}
+.disKart>span{display:flex;flex-direction:column;gap:2px}.disKart b{font-size:15.5px}.disKart svg{flex:none;width:22px;height:22px;fill:none;stroke:var(--lac);stroke-width:2;stroke-linecap:round}

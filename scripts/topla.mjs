@@ -447,17 +447,17 @@ export async function calistir(simdi = trGun()) {
     try { const y = await f(onceki); if (y.length < enAz) throw new Error(`beklenenden az ilan: ${y.length}`); l.push(...y); kaynak[ad] = { ...kaynak[ad], t: simdi.t, s: simdi.s }; console.log(`✓ ${ad}: ${y.length} ilan`); }
     catch (e) { hata.push(ad); l.push(...onceki); console.log(`::warning::${ad} okunamadı (${e.message}). Önceki ${onceki.length} ilan korundu.`); }
   };
+  // İŞKUR ve MSB otomatik okumayı reddediyor (İŞKUR: "Request Rejected"); bu kaynaklar okunmaz, uygulama resmî sayfalarına bağlantı verir.
+  delete kaynak.iskur; delete kaynak.msb;
   l.push(...eski.ilanlar.filter(o => o.x === "sbb"));
   await dene("kk", 5, kkTopla);
   await dene("rg", 1, async once => { const r = await rgTopla(once, simdi.t, kaynak.rg?.gun); kaynak.rg = { ...kaynak.rg, gun: r.islenen }; return r.l; });
-  await dene("iskur", 1, async once => { const e = new Map(once.map(o => [o.no, o])), r = await iskTopla(e); return iskIlan(r.satir, r.det, e); });
-  await dene("msb", 0, async () => msbIlan(await (await sayfa("https://personeltemin.msb.gov.tr/", "personeltemin.msb.gov.tr")).text()));
   await dene("tus", 0, async () => { const u = "https://kariyer.tusas.com/acik-pozisyonlarimiz", h = await (await sayfa(u, "kariyer.tusas.com")).text(); if (!/ilan-detay/.test(h)) throw new Error("kariyer.tusas.com sayfası değişmiş"); return tusasIlan(h); });
   await Promise.all(DUYURU.map(S => dene(S.ad, 0, once => duyuruTopla(S, once, simdi.t))));
   const gor = new Set(), son = rgAyikla(tekle(l)).filter(o => o.s >= simdi.t && !gor.has(o.i) && gor.add(o.i));
-  fs.writeFileSync(CIKTI, yazdir(son, kaynak, ["kk", "rg", "iskur"].every(x => hata.includes(x)) ? { t: eski.guncelleme, s: eski.saat } : simdi));
+  fs.writeFileSync(CIKTI, yazdir(son, kaynak, ["kk", "rg"].every(x => hata.includes(x)) ? { t: eski.guncelleme, s: eski.saat } : simdi));
   console.log(`Toplam ${son.length} ilan yazıldı.`);
-  if (["kk", "rg", "iskur"].every(x => hata.includes(x))) { console.log("::error::Ana kaynakların hiçbiri okunamadı."); process.exitCode = 1; }
+  if (["kk", "rg"].every(x => hata.includes(x))) { console.log("::error::Ana kaynakların hiçbiri okunamadı."); process.exitCode = 1; }
   return son;
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) await calistir();

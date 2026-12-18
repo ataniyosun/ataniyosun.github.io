@@ -42,7 +42,7 @@ echo
 echo "GitHub'da depo > Settings > Deploy keys > Add deploy key"
 echo "Title: sunucu   Key: kopyaladığın satır   'Allow write access' işaretli olsun."
 echo
-until sudo -u $KUL ssh -o BatchMode=yes -T git@github.com 2>&1 | grep -q "successfully authenticated"; do
+until { sudo -u $KUL ssh -o BatchMode=yes -T git@github.com 2>&1 || true; } | grep -q "successfully authenticated"; do
   read -r -p "Anahtarı GitHub'a ekleyince Enter'a bas... " _ </dev/tty
 done
 echo "GitHub bağlantısı tamam."
