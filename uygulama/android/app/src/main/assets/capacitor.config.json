@@ -1,0 +1,17 @@
+{
+	"appId": "com.ataniyosun.app",
+	"appName": "Atanıyosun",
+	"webDir": "www",
+	"android": {
+		"backgroundColor": "#f4f6fb"
+	},
+	"plugins": {
+		"PushNotifications": {
+			"presentationOptions": [
+				"badge",
+				"sound",
+				"alert"
+			]
+		}
+	}
+}

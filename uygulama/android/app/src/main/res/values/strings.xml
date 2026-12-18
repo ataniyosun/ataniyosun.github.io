@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Atanıyosun</string>
+    <string name="title_activity_main">Atanıyosun</string>
+    <string name="package_name">com.ataniyosun.app</string>
+    <string name="custom_url_scheme">com.ataniyosun.app</string>
+</resources>
