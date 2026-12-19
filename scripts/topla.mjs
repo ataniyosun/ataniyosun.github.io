@@ -228,6 +228,27 @@ const sade = x => buyuk(x).replace(/\s+/g, " ").trim();
 const ATLA = /Görevde Yükselme|Yurt Dışı Eğitim|Belge Başvuru|Tercih|Yeterlik|Merkezi Yerleştirme/i;
 const cumle = k => k.replace(/^TÜRKİYE CUMHURİYETİ DEVLET DEMİRYOLLARI/, "TCDD").replace(/\s*\([^)]*\)$/, "").replace(/ REKTÖRLÜĞÜ$/, "").replace(/(KURULU|KURUMU|ENSTİTÜSÜ) BAŞKANLIĞI$/, "$1").trim();
 /* alt: { guid: [{unvan, ilanBaslik, kontenjanList:[{il,kontenjan}]}] } */
+/* Her pozisyonun şartları: eğitim düzeyi, bölüm metni, KPSS puan türü ve en düşük puan, yaş, cinsiyet, iller.
+   Kariyer Kapısı her alt ilanda şartları serbest metin olarak verir; buradan okunabilenler okunur, gerisi uygulamada "kontrol et" olur. */
+const PTD = { P3: "lisans", P93: "onlisans", P94: "ortaogretim" };
+export function pozisyon(x) {
+  const ham = String(x.ilanMetni || "").replace(/\[[^\]]*\]/g, " ").replace(/\s+/g, " ").trim();
+  const kes = ham.search(/\b\d\s*\.\s*(?=Ölçme|ÖSYM|Kamu Personeli|KPSS)|Ölçme,? Seçme/), m = (kes > 0 ? ham.slice(0, kes) : ham).slice(0, 1800).trim();
+  const k = m.toLocaleLowerCase("tr"), d = new Set();
+  if (/ön ?lisans/.test(k)) d.add("onlisans");
+  if (/(^|[^ö]\s|[^ön])lisans/.test(k.replace(/ön ?lisans/g, ""))) d.add("lisans");
+  if (/lise|ortaöğretim|meslek lisesi/.test(k)) d.add("ortaogretim");
+  if (/ilköğretim|ilkokul|okur ?yazar/.test(k)) d.add("ilkogretim");
+  const ptm = ham.match(/KPSS\s*\(?[AB]?\)?\s*P\s*(\d{1,3})|KPSS\s*P(\d{1,3})|\bP(3|93|94)\b puan/i), pt = ptm ? "P" + (ptm[1] || ptm[2] || ptm[3]) : "";
+  if (!d.size && PTD[pt]) d.add(PTD[pt]);
+  const min = +(ham.match(/asgari\s*(\d{2,3})/i) || ham.match(/(\d{2,3})\s*(?:\(.*?\)\s*)?ve (?:daha )?(?:yukarı|üzeri)/i) || [])[1] || 0;
+  const y = +(ham.match(/(\d{2})\s*yaşını\s*(?:doldurmamış|bitirmemiş)|(\d{2})\s*yaşından gün almamış/i) || []).slice(1).find(Boolean) || 0;
+  const c = /\berkek\s+(?:olmak|aday|olması)/i.test(ham) ? "E" : /\bkadın\s+(?:olmak|aday|olması)/i.test(ham) ? "K" : "";
+  const h = !/aşağıda belirtilen|programından|programlarından|programlarının|bölümünden|bölümlerinden|alanı ve dal|dalından/i.test(m) || /herhangi bir (?:lisans |ön ?lisans |önlisans )?(?:programından|bölümünden)|herhangi bir alan/i.test(m);
+  const il = new Set(); let n = 0;
+  for (const q of x.kontenjanList || []) { n += +q.kontenjan || 0; const yy = sade(q.il); if (/BAKANLIK MERKEZ/.test(yy)) il.add("Ankara"); else for (const w of yy.split(/[^A-ZÇĞİÖŞÜ]+/)) if (ILU.has(w)) { il.add(ILU.get(w)); break; } }
+  return { u: sade(x.unvan || x.ilanBaslik), b: sade(x.ilanBaslik || x.unvan), n, il: [...il], d: [...d], ...(pt && { pt }), ...(min && { min }), ...(y && { y }), ...(c && { c }), ...(h ? { h: 1 } : { m }) };
+}
 export function kkIlan(L, alt, eski = new Map()) {
   const out = [];
   for (const o of L) {
@@ -241,14 +262,14 @@ export function kkIlan(L, alt, eski = new Map()) {
     for (const x of A || []) { const u = sade(x.unvan || x.ilanBaslik); for (const k of x.kontenjanList || []) { const q = +k.kontenjan || 0; top += q; kd.set(u, (kd.get(u) || 0) + q); const y = sade(k.il); if (/BAKANLIK MERKEZ/.test(y)) il.add("Ankara"); else for (const w of y.split(/[^A-ZÇĞİÖŞÜ]+/)) { if (ILU.has(w)) il.add(ILU.get(w)); if (w === "İL" && il.size) break; } } }
     const n = top || (A ? null : e?.n) || (b.match(/(\d+) ENGELLİ - (\d+)/) ? +RegExp.$1 + +RegExp.$2 : +(b.match(/(?:^|\s)(\d{1,4}) (?:ADET |KİŞİLİK )?(?!YIL|DÖNEM)[A-ZÇĞİÖŞÜ]/) || [])[1]) || null;
     const ilk = ilBul(K), iller = A ? [...il] : e?.il || [];
-    out.push({ i: "k" + o.guid, k: K, b, g, t, c: kurumTur(K), il: iller.length ? iller : ilk ? [ilk] : [], n, a: o.basTarih.slice(0, 10), s: o.bitTarih.slice(0, 10), u: o.ilanTipi === 1 ? KK + "IlanDetay?i=" + o.guid : /^https:/.test(o.basvuruLinki || "") ? o.basvuruLinki : KK + "isealim", x: "kk", ...(A ? kd.size && { kd: [...kd] } : e?.kd && { kd: e.kd }) });
+    out.push({ i: "k" + o.guid, k: K, b, g, t, c: kurumTur(K), il: iller.length ? iller : ilk ? [ilk] : [], n, a: o.basTarih.slice(0, 10), s: o.bitTarih.slice(0, 10), u: o.ilanTipi === 1 ? KK + "IlanDetay?i=" + o.guid : /^https:/.test(o.basvuruLinki || "") ? o.basvuruLinki : KK + "isealim", x: "kk", ...(A ? kd.size && { kd: [...kd] } : e?.kd && { kd: e.kd }), ...(A ? A.length && { pz: A.map(pozisyon) } : e?.pz && { pz: e.pz }) });
   }
   return out;
 }
 async function kkTopla(onceki) {
   const { searchIlan: L } = await kkAl("ilan/GetIseAlimPage", { krM_ID: 0, searchText: "", il: "0", ilanTuru: "0" }); if (!Array.isArray(L)) throw new Error("kariyerkapisi.gov.tr yanıtı değişmiş");
   const e = new Map(onceki.map(o => [o.i, o])), alt = {};
-  for (const o of L) if (o.ilanTipi === 1 && !ATLA.test(o.ilanTuru) && !e.get("k" + o.guid)?.kd) try { const a = await kkAl("altilan/GetAltIlanInfoByIlanIdPublic", { ilanGuid: o.guid }); if (Array.isArray(a)) alt[o.guid] = a; } catch { /* sayı ve il sonraki turda gelir */ }
+  for (const o of L) if (o.ilanTipi === 1 && !ATLA.test(o.ilanTuru) && !e.get("k" + o.guid)?.pz) try { const a = await kkAl("altilan/GetAltIlanInfoByIlanIdPublic", { ilanGuid: o.guid }); if (Array.isArray(a)) alt[o.guid] = a; } catch { /* sayı ve il sonraki turda gelir */ }
   return kkIlan(L, alt, e);
 }
 
