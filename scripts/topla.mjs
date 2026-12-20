@@ -230,10 +230,10 @@ const cumle = k => k.replace(/^TÜRKİYE CUMHURİYETİ DEVLET DEMİRYOLLARI/, "T
 /* alt: { guid: [{unvan, ilanBaslik, kontenjanList:[{il,kontenjan}]}] } */
 /* Her pozisyonun şartları: eğitim düzeyi, bölüm metni, KPSS puan türü ve en düşük puan, yaş, cinsiyet, iller.
    Kariyer Kapısı her alt ilanda şartları serbest metin olarak verir; buradan okunabilenler okunur, gerisi uygulamada "kontrol et" olur. */
-const PTD = { P3: "lisans", P93: "onlisans", P94: "ortaogretim" }, POZ_SURUM = 2; // ayrıştırıcı değişince artır: pozisyonlar yeniden okunur
+const PTD = { P3: "lisans", P93: "onlisans", P94: "ortaogretim" }, POZ_SURUM = 3; // ayrıştırıcı değişince artır: pozisyonlar yeniden okunur
 export function pozisyon(x) {
   const ham = String(x.ilanMetni || "").replace(/\[[^\]]*\]/g, " ").replace(/\s+/g, " ").trim();
-  const kes = ham.search(/\b\d\s*\.\s*(?=Ölçme|ÖSYM|Kamu Personeli|KPSS)|Ölçme,? Seçme/), m = (kes > 0 ? ham.slice(0, kes) : ham).slice(0, 1800).trim();
+  const kes = ham.search(/\b\d\s*\.\s*(?=Ölçme|ÖSYM|Kamu Personeli|KPSS)|Ölçme,? Seçme/), m = (kes > 0 ? ham.slice(0, kes) : ham).slice(0, 3000).trim();
   const k = m.toLocaleLowerCase("tr"), d = new Set();
   if (/ön ?lisans/.test(k)) d.add("onlisans");
   if (/(^|[^ö]\s|[^ön])lisans/.test(k.replace(/ön ?lisans/g, ""))) d.add("lisans");
@@ -251,7 +251,7 @@ export function pozisyon(x) {
   const il = new Set(); let n = 0;
   for (const q of x.kontenjanList || []) { n += +q.kontenjan || 0; const yy = sade(q.il); if (/BAKANLIK MERKEZ/.test(yy)) il.add("Ankara"); else for (const w of yy.split(/[^A-ZÇĞİÖŞÜ]+/)) if (ILU.has(w)) { il.add(ILU.get(w)); break; } }
   const bos = ham.length < 40; // şart metni yok: uygulama "ilandan oku" der, uygun demez
-  return { u: sade(x.unvan || x.ilanBaslik), b: sade(x.ilanBaslik || x.unvan), n, il: [...il], d: [...d], ...(pt && { pt }), ...(min && { min }), ...(y && { y }), ...(c && { c }), ...(bos ? { bos: 1 } : h ? { h: 1 } : { m }) };
+  return { u: sade(x.unvan || x.ilanBaslik), b: sade(x.ilanBaslik || x.unvan), n, il: [...il], d: [...d], ...(pt && { pt }), ...(min && { min }), ...(y && { y }), ...(c && { c }), ...(bos ? { bos: 1 } : { m, ...(h && { h: 1 }) }) };
 }
 export function kkIlan(L, alt, eski = new Map()) {
   const out = [];

@@ -104,6 +104,12 @@ const yasBak=i=>{if(!i.yas)return 1;const y=parseInt(S.dogum);if(!y)return 0;con
    en düşük puanı, yaş, cinsiyet ve illeri ayrı ayrı denetlenir. {ok:false,neden} uymuyor · {ok:true,durum,bol,not} uyuyor */
 const PTD={P3:"lisans",P93:"onlisans",P94:"ortaogretim"},DAD={lisans:"Lisans",onlisans:"Ön lisans",ortaogretim:"Lise",ilkogretim:"İlköğretim"};
 const benimDuzey=()=>new Set([S.duzey,...S.prog.map(x=>PROG[x]?.duzey)].filter(Boolean));
+/* Pozisyon metninde ve başlığında geçen program adları (kurum adlarındaki "… Bakanlığı" gibi geçişler hariç) */
+const PPA=new WeakMap();let PADLAR=null;
+function pozProg(p){if(PPA.has(p))return PPA.get(p);
+  if(!PADLAR){const m=new Map();for(const x of Object.values(PROG))if(x&&x.n&&x.n.length>3){const k=" "+x.n.replace(/[^a-z0-9]+/g," ").trim()+" ";if(!m.has(k))m.set(k,x.n)}PADLAR=[...m]}
+  const t=" "+norm((p.m||"")+" "+(p.b||"")).replace(/(?:\S+\s+){1,3}bakanlig\S*/g," ").replace(/[^a-z0-9]+/g," ")+" ",d=p.d||[],r=new Set();
+  for(const[k,n]of PADLAR)if(t.includes(k))r.add(n);PPA.set(p,r);return r}
 const progMetinde=(m,d)=>{const t=" "+norm(m).replace(/[^a-z0-9]+/g," ")+" ";return S.prog.map(x=>PROG[x]).filter(x=>x&&(!d.length||d.includes(x.duzey))).find(x=>t.includes(" "+x.n.replace(/[^a-z0-9]+/g," ").trim()+" "))};
 function pozBak(i,p){
   if(S.il.length&&p.il.length&&!p.il.some(x=>S.il.includes(x)))return{ok:false,neden:"Seçtiğin illerde yok"};
@@ -117,8 +123,13 @@ function pozBak(i,p){
   if(p.c&&!S.cins)not.push(p.c==="E"?"Yalnızca erkek aday alıyor":"Yalnızca kadın aday alıyor");
   let bol="";
   if(p.bos){not.push("Bu pozisyonun şartları ilan metninde, oradan oku");return{ok:true,durum:"kontrol",bol:"",not}}
-  if(!p.h){if(!S.prog.length)not.push("Bölüm şartı var, profiline bölümünü ekle");else{const e=progMetinde(p.m||"",p.d);if(!e)return{ok:false,neden:"Bölümün aranan bölümler arasında yok"};bol=e.ad}}
-  else bol=" ";
+  /* Bölüm: metinde ve başlıkta geçen program adlarına bakılır. "Herhangi bir ..." açıkça yazmıyorsa ve hiçbir program adı
+     bulunamıyorsa "uygun" denmez, kontrol istenir. */
+  if(/herhangi bir\s+(?:lisans|ön ?lisans|önlisans|yükseköğretim|bölüm|program|alan|fakülte|okul)/i.test(p.m||"")&&!/aşağıda belirtilen|aşağıdaki/i.test(p.m||""))bol=" ";
+  else{const ar=pozProg(p);
+    if(!ar.size)not.push("Bölüm şartını ilandan kontrol et");
+    else if(!S.prog.length)not.push("Bölüm şartı var, profiline bölümünü ekle");
+    else{const e=S.prog.map(x=>PROG[x]).find(x=>x&&ar.has(x.n));if(!e)return{ok:false,neden:"Bölümün aranan bölümler arasında yok"};bol=e.ad}}
   return{ok:true,durum:not.length?"kontrol":"uygun",bol:bol.trim(),not}}
 const ekA=n=>{const s=n%100===0&&n?"ü":n%10===0?{10:"u",20:"si",30:"u",40:"ı",50:"si",60:"ı",70:"i",80:"i",90:"ı"}[n%100]:{1:"i",2:"si",3:"ü",4:"ü",5:"i",6:"sı",7:"si",8:"i",9:"u"}[n%10];return`${n}’${s}`};
 /* null: sana göre değil · uygun: aranan bölümlerden birindensin · kontrol: şartı ilandan okumak gerek */
