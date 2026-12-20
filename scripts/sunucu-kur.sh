@@ -74,7 +74,8 @@ tail -n 3000 "$HOME/kayit.log" > "$HOME/kayit.tmp" && mv "$HOME/kayit.tmp" "$HOM
 EOF
 chown $KUL:$KUL $EV/calistir.sh; chmod 755 $EV/calistir.sh
 # Türkiye saatiyle 07.17, 11.17, 15.17, 19.17
-( crontab -u $KUL -l 2>/dev/null | grep -v calistir.sh; echo "CRON_TZ=Europe/Istanbul"; echo "17 7,11,15,19 * * * $EV/calistir.sh" ) | crontab -u $KUL -
+printf "CRON_TZ=Europe/Istanbul\n17 7,11,15,19 * * * %s/calistir.sh\n" "$EV" | crontab -u $KUL -
+crontab -u $KUL -l | grep -q calistir.sh || { echo "Zamanlama yazılamadı"; exit 1; }
 
 say "6/6 İlk toplama şimdi çalışıyor (5–10 dakika sürer, kapatma)"
 sudo -u $KUL -H $EV/calistir.sh || true

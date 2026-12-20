@@ -116,6 +116,7 @@ function pozBak(i,p){
     if(S.sinav==="ekpss")not.push(`KPSS ${p.pt} puanı istiyor`);else if(pu&&p.min&&pu<p.min)return{ok:false,neden:`En az ${p.min} KPSS ${p.pt} puanı istiyor`};else if(!pu)not.push(`En az ${p.min||50} KPSS ${p.pt} puanın olmalı`)}
   if(p.c&&!S.cins)not.push(p.c==="E"?"Yalnızca erkek aday alıyor":"Yalnızca kadın aday alıyor");
   let bol="";
+  if(p.bos){not.push("Bu pozisyonun şartları ilan metninde, oradan oku");return{ok:true,durum:"kontrol",bol:"",not}}
   if(!p.h){if(!S.prog.length)not.push("Bölüm şartı var, profiline bölümünü ekle");else{const e=progMetinde(p.m||"",p.d);if(!e)return{ok:false,neden:"Bölümün aranan bölümler arasında yok"};bol=e.ad}}
   else bol=" ";
   return{ok:true,durum:not.length?"kontrol":"uygun",bol:bol.trim(),not}}
