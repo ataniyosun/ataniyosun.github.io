@@ -191,7 +191,8 @@ export function rgIlan(gun, dosya, metin) {
     const g = /ÖĞRETİM|ARAŞTIRMA GÖREV|AKADEMİK/.test(ad) ? "akademik" : /İŞÇİ/.test(ad) ? "isci" : /SUBAY|ERBAŞ|SÖZLEŞMELİ ER\b|ASKER/.test(ad) ? "asker" : /SÖZLEŞMELİ|4\/B/.test(ad) || /AJANS/.test(K) || /4\s*\/\s*B|\(B\)\s*fıkrası/.test(gov.slice(0, 900)) ? "sozlesmeli" : "memur";
     const t = g === "akademik" ? (/ARAŞTIRMA/.test(ad) ? "Araştırma Görevlisi" : /ÜYESİ(?! DIŞINDA)/.test(ad) ? "Öğretim Üyesi" : "Öğretim Görevlisi") : g === "isci" ? "Sürekli İşçi" : g === "asker" ? "ASKERİ PERSONEL" : g === "sozlesmeli" ? (/AJANS/.test(K) ? "Kariyer Sözleşmeli Personel" : "4/B Sözleşmeli Personel") : /YARDIMCI|KONTROLÖR|DENETÇİ|STAJYER/.test(ad) ? "A Grubu Memur (Kariyer Meslek)" : "B Grubu Memur";
     const il = ILU.get(buyuk(il1 || "")) || ilBul(K), d = sonGun(gov, gun);
-    out.push({ i: "r" + dosya.replace(/\D/g, "") + (j ? "x" + j : ""), k: K, b: ad, g, t, c: kurumTur(K), il: il ? [il] : [], n, a: d.a, s: d.s, ...(d.kesin ? {} : { tb: 1 }), u: RG + gun.slice(0, 4) + "/" + gun.slice(5, 7) + "/" + dosya, x: "rg", yg: gun });
+    const tk = /^Öğretim Üyesi$/.test(t) ? null : ilanPoz(gov, ad);   // öğretim üyesi doktora ister, uygulama eşleştirmez
+    out.push({ i: "r" + dosya.replace(/\D/g, "") + (j ? "x" + j : ""), k: K, b: ad, g, t, c: kurumTur(K), il: il ? [il] : [], n, a: d.a, s: d.s, ...(d.kesin ? {} : { tb: 1 }), u: RG + gun.slice(0, 4) + "/" + gun.slice(5, 7) + "/" + dosya, x: "rg", yg: gun, ...(tk && { tk }), tv: TEK_SURUM });
   });
   return out;
 }
@@ -204,7 +205,9 @@ async function pdfKur() {
 }
 async function rgTopla(onceki, bugun, sonGunu) {
   const out = new Map(onceki.map(o => [o.i, o])); let oku, islenen = sonGunu || "";
-  for (let g = sonGunu ? gunEkle(sonGunu, 1) : gunEkle(bugun, -15); g <= bugun; g = gunEkle(g, 1)) {
+  const eksik = onceki.filter(o => o.tv !== TEK_SURUM && o.s >= bugun && o.yg).map(o => o.yg).sort()[0];
+  let bas = sonGunu ? gunEkle(sonGunu, 1) : gunEkle(bugun, -15); if (eksik && eksik < bas) bas = eksik < gunEkle(bugun, -40) ? gunEkle(bugun, -40) : eksik;
+  for (let g = bas; g <= bugun; g = gunEkle(g, 1)) {
     const kok = `${RG}${g.slice(0, 4)}/${g.slice(5, 7)}/`; await bekle(ARA);
     const r = await istek(`${kok}${g.replace(/-/g, "")}-4.htm`, { headers: KIM, signal: AbortSignal.timeout(45000) });
     if (r.status === 404) { if (g < bugun) islenen = g; continue; }   // o gün ilan bölümü yok ya da henüz çıkmadı
@@ -230,28 +233,54 @@ const cumle = k => k.replace(/^TÜRKİYE CUMHURİYETİ DEVLET DEMİRYOLLARI/, "T
 /* alt: { guid: [{unvan, ilanBaslik, kontenjanList:[{il,kontenjan}]}] } */
 /* Her pozisyonun şartları: eğitim düzeyi, bölüm metni, KPSS puan türü ve en düşük puan, yaş, cinsiyet, iller.
    Kariyer Kapısı her alt ilanda şartları serbest metin olarak verir; buradan okunabilenler okunur, gerisi uygulamada "kontrol et" olur. */
-const PTD = { P3: "lisans", P93: "onlisans", P94: "ortaogretim" }, POZ_SURUM = 3; // ayrıştırıcı değişince artır: pozisyonlar yeniden okunur
+const PTD = { P3: "lisans", P93: "onlisans", P94: "ortaogretim" }, POZ_SURUM = 7; // ayrıştırıcı değişince artır: pozisyonlar yeniden okunur
 export function pozisyon(x) {
   const ham = String(x.ilanMetni || "").replace(/\[[^\]]*\]/g, " ").replace(/\s+/g, " ").trim();
-  const kes = ham.search(/\b\d\s*\.\s*(?=Ölçme|ÖSYM|Kamu Personeli|KPSS)|Ölçme,? Seçme/), m = (kes > 0 ? ham.slice(0, kes) : ham).slice(0, 3000).trim();
-  const k = m.toLocaleLowerCase("tr"), d = new Set();
-  if (/ön ?lisans/.test(k)) d.add("onlisans");
-  if (/(^|[^ö]\s|[^ön])lisans/.test(k.replace(/ön ?lisans/g, ""))) d.add("lisans");
-  if (/lise|ortaöğretim|meslek lisesi/.test(k)) d.add("ortaogretim");
-  if (/ilköğretim|ilkokul|okur ?yazar/.test(k)) d.add("ilkogretim");
+  const kes = ham.search(/\b\d\s*\.\s*(?=Ölçme|ÖSYM|Kamu Personeli|KPSS)|Ölçme,? Seçme/), m0 = (kes > 0 ? ham.slice(0, kes) : ham).trim();
+  // Uzun metinlerde öğrenim şartı sonlarda kalabiliyor: o zaman yalnız öğrenimle ilgili cümleler saklanır
+  const m = (m0.length <= 3000 ? m0 : m0.split(/(?<=\.)\s|\s[-–]\s|[•●*;\n]/).filter(c => /mezun|bölüm|program|fakülte|öğrenim|lisans|ortaöğretim|\blise|tablo|tıklayınız|herhangi/i.test(c)).join(" ")).slice(0, 3000).trim();
+  // "… öğrenci kaydı olmamak" gibi olumsuz şartlar düzey sanılmasın
+  const k = m.toLocaleLowerCase("tr").replace(/\s[-–]\s|●/g, "\n").replace(/[^.;•*\n]*kayd[ıi]\S*\s+(?:olmamak|bulunmamak)[^.;•*\n]*/g, " ")
+    .replace(/[^.;•*\n]*(?:görev yap|görevlendiril|çalıştırıl)[^.;•*\n]*/g, s => /mezun/.test(s) ? s : " "), d = new Set();
+  // Ortak metin + "Özel şartlar" varsa düzeyi önce pozisyona özel kısımdan oku
+  const oz = k.lastIndexOf("özel şart"), ko = oz >= 0 && /lisans|lise|ortaöğretim|ilköğretim|okur ?yazar/.test(k.slice(oz)) ? k.slice(oz) : k;
+  if (/ön ?lisans/.test(ko)) d.add("onlisans");
+  if (/(^|[^ö]\s|[^ön])lisans/.test(ko.replace(/ön ?lisans/g, ""))) d.add("lisans");
+  if (/lise|ortaöğretim|meslek lisesi/.test(ko)) d.add("ortaogretim");
+  if (/ilköğretim|ilkokul|okur ?yazar/.test(ko)) d.add("ilkogretim");
   const bk = sade(x.ilanBaslik || x.unvan).toLocaleLowerCase("tr");
-  if (!d.has("lisans") && /fakülte|dört yıllık|4 yıllık|lisans programı/.test((k + " " + bk).replace(/ön ?lisans/g, ""))) d.add("lisans");
+  if (!d.has("lisans") && /(?:fakülte|dört yıllık|4 yıllık|lisans programı)[^.;•*\n]{0,400}mezun|mezun[^.;•*\n]{0,60}fakülte/.test(k.replace(/ön ?lisans/g, "")) || /fakülte|dört yıllık|4 yıllık|lisans programı/.test(bk.replace(/ön ?lisans/g, ""))) d.add("lisans");
   if (/ön ?lisans/.test(bk)) d.add("onlisans");
-  const ptm = ham.match(/KPSS\s*\(?[AB]?\)?\s*P\s*(\d{1,3})|KPSS\s*P(\d{1,3})|\bP(3|93|94)\b puan/i), pt = ptm ? "P" + (ptm[1] || ptm[2] || ptm[3]) : "";
-  if (!d.size && PTD[pt]) d.add(PTD[pt]);
-  const min = +(ham.match(/asgari\s*(\d{2,3})/i) || ham.match(/(\d{2,3})\s*(?:\(.*?\)\s*)?ve (?:daha )?(?:yukarı|üzeri)/i) || [])[1] || 0;
+  // Metinde birden çok puan türü geçiyorsa (ör. "lisans için P3, ön lisans için P93, lise için P94") hangisinin bu pozisyona ait olduğu belli değil
+  const pts = new Set([...ham.matchAll(/KPSS\s*\(?[AB]?\)?\s*P\s*(\d{1,3})|KPSS\s*P(\d{1,3})|\bP(3|93|94)\b(?= puan|,| ve| veya| ya da)/gi)].map(q => "P" + (q[1] || q[2] || q[3]))), pt = pts.size === 1 ? [...pts][0] : "";
+  const ptn = +pt.slice(1), ptd = ptn === 93 ? "onlisans" : ptn === 94 ? "ortaogretim" : ptn && ptn < 90 ? "lisans" : "";
+  if (ptd) { d.clear(); d.add(ptd); } // puan türü düzeyi kesin belirler: P93 ön lisans, P94 lise, P1–P48 lisans
+  const min = +(ham.match(/asgari\s*(\d{2,3})/i) || ham.match(/puan[ıi]?\s*en az\s*(\d{2,3})/i) || ham.match(/en az\s*(\d{2,3})\s*(?:\(.*?\)\s*)?puan/i) || ham.match(/(\d{2,3})\s*(?:\(.*?\)\s*)?ve (?:daha )?(?:yukarı|üzeri)/i) || [])[1] || 0;
   const y = +(ham.match(/(\d{2})\s*yaşını\s*(?:doldurmamış|bitirmemiş)|(\d{2})\s*yaşından gün almamış/i) || []).slice(1).find(Boolean) || 0;
   const c = /\berkek\s+(?:olmak|aday|olması)/i.test(ham) ? "E" : /\bkadın\s+(?:olmak|aday|olması)/i.test(ham) ? "K" : "";
   const h = !/aşağıda belirtilen|programından|programlarından|programlarının|bölümünden|bölümlerinden|alanı ve dal|dalından/i.test(m) || /herhangi bir (?:lisans |ön ?lisans |önlisans )?(?:programından|bölümünden)|herhangi bir alan/i.test(m);
   const il = new Set(); let n = 0;
   for (const q of x.kontenjanList || []) { n += +q.kontenjan || 0; const yy = sade(q.il); if (/BAKANLIK MERKEZ/.test(yy)) il.add("Ankara"); else for (const w of yy.split(/[^A-ZÇĞİÖŞÜ]+/)) if (ILU.has(w)) { il.add(ILU.get(w)); break; } }
-  const bos = ham.length < 40; // şart metni yok: uygulama "ilandan oku" der, uygun demez
+  const bos = ham.length < 40 && !/mezun|lisans|\blise|ortaöğretim|bölüm|program/i.test(ham); // şart metni yok: uygulama "ilandan oku" der, uygun demez
   return { u: sade(x.unvan || x.ilanBaslik), b: sade(x.ilanBaslik || x.unvan), n, il: [...il], d: [...d], ...(pt && { pt }), ...(min && { min }), ...(y && { y }), ...(c && { c }), ...(bos ? { bos: 1 } : { m, ...(h && { h: 1 }) }) };
+}
+/* Kariyer Kapısı dışındaki kaynaklar (Resmî Gazete, kurum duyuruları, TUSAŞ) pozisyon listesi vermez. İlanın tüm metni
+   tek bir "ilan geneli" şartı olarak okunur: düzey, puan türü, yaş, cinsiyet ve öğrenim cümleleri. Öğrenim cümlesi olmayan
+   tablo satırlarından da program adı geçenler saklanır (akademik ilanlardaki bölüm/anabilim dalı tabloları gibi). */
+export const TEK_SURUM = 1;
+const nrm = s => String(s).replace(/I/g, "ı").replace(/İ/g, "i").toLowerCase().replace(/[şçğıöüâîû]/g, c => ({ ş: "s", ç: "c", ğ: "g", ı: "i", ö: "o", ü: "u", â: "a", î: "i", û: "u" })[c]);
+let PANAH; const progAnahlar = () => PANAH ??= [...new Set(Object.values(PROG).flatMap(n => nrm(n).split(/\s*[\/·]\s*/).map(a => " " + a.replace(/\([^)]*\)/g, " ").replace(/[^a-z0-9]+/g, " ").trim() + " ").filter(a => a.length > 7)))];
+const OGR = /mezun|bölüm|program|fakülte|öğrenim|lisans|ortaöğretim|\blise|herhangi|tablo|tıklayınız|anabilim|ana bilim/i;
+export function ilanPoz(metin, baslik) {
+  const ham = String(metin || "").replace(/\r/g, "");
+  if (ham.replace(/\s+/g, "").length < 40) return null;
+  const sat = ham.split(/\n|(?<=\.)\s+(?=[A-ZÇĞİÖŞÜ0-9-•])/).map(x => x.replace(/\s+/g, " ").trim()).filter(Boolean);
+  const pa = progAnahlar(), tut = sat.filter(x => OGR.test(x) || (x.length < 300 && (() => { const t = " " + nrm(x).replace(/[^a-z0-9]+/g, " ") + " "; return pa.some(k => t.includes(k)); })()));
+  const p = pozisyon({ ilanMetni: ham.replace(/\s+/g, " "), unvan: baslik, ilanBaslik: baslik });
+  delete p.h; delete p.bos; delete p.il; delete p.n;
+  p.m = tut.join(" • ").slice(0, 4000); p.tm = 1;
+  if (!p.m) p.bos = 1;
+  return p;
 }
 export function kkIlan(L, alt, eski = new Map()) {
   const out = [];
@@ -357,15 +386,17 @@ export function duyuruIlan(S, o, metin, bugun) {
   let k = S.k, b = o.b; const alt = S.alt && b.match(/^(.*?(?:GENEL MÜDÜRLÜĞÜ|BAŞKANLIĞI))(?:NE|NA|NÜN|NIN)?\s+(?:BAĞLI İŞYERLERİNE\s+)?(?:TEFTİŞ KURULU BAŞKANLIĞI\s+)?(.{12,})$/); if (alt) { k = alt[1]; b = alt[2]; }
   b = b.replace(/^T\.C\. /, ""); for (const on of [k, k.replace(/ \(.*/, "")]) if (b.startsWith(on)) b = b.slice(on.length).replace(/^['’]?(?:NA|NE|NDAN|NDEN|NIN|NİN)?[\s\-–]+/, ""); b = b.replace(/^20\d\d YILI\s+/, "") || o.b;
   const n = +(sade(metin || "").replace(/(\d)\.(\d{3})(?!\d)/g, "$1$2").match(/TOPLAM(?:DA)?\s+(\d{1,5})\s*(?:\([^)]*\)\s*)?(?:ADET |KİŞİ|KADRO|PERSONEL|MUHASEBECİ|UZMAN|SÖZLEŞMELİ|ÖĞRETMEN|İŞÇİ)/) || b.match(/^(\d{1,4}) (?:ADET |KİŞİLİK )?(?:SÜREKLİ |DAİMİ |SÖZLEŞMELİ )?(?:İŞÇİ|PERSONEL|MEMUR|MÜHENDİS|UZMAN|AVUKAT)/) || [])[1] || null;
-  return { i: S.ad + createHash("md5").update(o.id).digest("hex").slice(0, 8), k, b, g, t: g === "asker" ? "ASKERİ PERSONEL" : g === "isci" ? "Sürekli İşçi" : g === "sirket" ? "Kamu şirketi personeli" : g === "sozlesmeli" ? "4/B Sözleşmeli Personel" : /YARDIMCI/.test(b) ? "A Grubu Memur (Kariyer Meslek)" : "B Grubu Memur", c: kurumTur(k), il: [], n, a: d.a, s: d.s, ...(d.kesin ? {} : { tb: 1 }), u: o.u, x: S.ad, yg };
+  const tk = ilanPoz(metin, b);
+  return { i: S.ad + createHash("md5").update(o.id).digest("hex").slice(0, 8), ...(tk && { tk }), tv: TEK_SURUM, k, b, g, t: g === "asker" ? "ASKERİ PERSONEL" : g === "isci" ? "Sürekli İşçi" : g === "sirket" ? "Kamu şirketi personeli" : g === "sozlesmeli" ? "4/B Sözleşmeli Personel" : /YARDIMCI/.test(b) ? "A Grubu Memur (Kariyer Meslek)" : "B Grubu Memur", c: kurumTur(k), il: [], n, a: d.a, s: d.s, ...(d.kesin ? {} : { tb: 1 }), u: o.u, x: S.ad, yg };
 }
 async function duyuruTopla(S, onceki, bugun) {
   const ad = new URL(S.u).hostname; if (!await izinli(S.u)) throw new Error(ad + " otomatik okumaya kapalı (robots.txt)");
   const e = new Map(onceki.map(o => [o.u, o])), h = await (await sayfa(S.u, ad)).text(), out = []; let yeni = 0;
   if ((h.match(/<a\b/gi) || []).length < 5) throw new Error(ad + " sayfası okunamadı");
   for (const o of duyuruListe(S, h, bugun)) {
-    if (e.has(o.u)) { out.push(e.get(o.u)); continue; }
-    if ((o.yg && o.yg < gunEkle(bugun, -60)) || ++yeni > 8) continue;
+    const es = e.get(o.u); if (es && (es.tv === TEK_SURUM || es.s < bugun)) { out.push(es); continue; }
+    if (es) { if (++yeni > 16) { out.push(es); continue; } }
+    else if ((o.yg && o.yg < gunEkle(bugun, -60)) || ++yeni > 8) continue;
     let m = "";
     try {
       const pdfOku = async u => { if (!await izinli(u)) return ""; const b = new Uint8Array(await (await sayfa(u, ad)).arrayBuffer()); return b.length < 6e6 ? (await pdfOkuyucu())(b, true) : ""; };
@@ -477,11 +508,17 @@ export async function calistir(simdi = trGun()) {
   l.push(...eski.ilanlar.filter(o => o.x === "sbb"));
   await dene("kk", 5, kkTopla);
   await dene("rg", 1, async once => { const r = await rgTopla(once, simdi.t, kaynak.rg?.gun); kaynak.rg = { ...kaynak.rg, gun: r.islenen }; return r.l; });
-  await dene("tus", 0, async () => { const u = "https://kariyer.tusas.com/acik-pozisyonlarimiz", h = await (await sayfa(u, "kariyer.tusas.com")).text(); if (!/ilan-detay/.test(h)) throw new Error("kariyer.tusas.com sayfası değişmiş"); return tusasIlan(h); });
+  await dene("tus", 0, async once => { const u = "https://kariyer.tusas.com/acik-pozisyonlarimiz", h = await (await sayfa(u, "kariyer.tusas.com")).text(); if (!/ilan-detay/.test(h)) throw new Error("kariyer.tusas.com sayfası değişmiş"); const e = new Map(once.map(o => [o.i, o])), l = tusasIlan(h); for (const o of l) { const es = e.get(o.i); if (es?.tv === TEK_SURUM) { if (es.tk) o.tk = es.tk; o.tv = TEK_SURUM; continue; } try { if (!await izinli(o.u)) continue; await bekle(ARA / 2); const t = coz((await (await sayfa(o.u, "kariyer.tusas.com")).text()).replace(/<(script|style|svg)[^]*?<\/\1>/gi, " ")); const tk = ilanPoz(t, o.b); if (tk) o.tk = tk; o.tv = TEK_SURUM; } catch { /* sonraki turda */ } } return l; });
   await Promise.all(DUYURU.map(S => dene(S.ad, 0, once => duyuruTopla(S, once, simdi.t))));
   const gor = new Set(), son = rgAyikla(tekle(l)).filter(o => o.s >= simdi.t && !gor.has(o.i) && gor.add(o.i));
   fs.writeFileSync(CIKTI, yazdir(son, kaynak, ["kk", "rg"].every(x => hata.includes(x)) ? { t: eski.guncelleme, s: eski.saat } : simdi));
   console.log(`Toplam ${son.length} ilan yazıldı.`);
+  // Denetim: yeni gelen ilanların pozisyonları ayrıştırılabildi mi? (kayit.log'a yazılır)
+  const eskiId = new Set(eski.ilanlar.map(o => o.i)), yeni = son.filter(o => !eskiId.has(o.i));
+  const poz = son.flatMap(o => (o.pz || []).map(p => ({ o, p }))), duzeysiz = poz.filter(x => !x.p.d.length && !x.p.pt), metinsiz = poz.filter(x => x.p.bos);
+  const ogr = /mezun|bölüm|program|fakülte|öğrenim|lisans|ortaöğretim|\blise/i, sartsiz = poz.filter(x => !x.p.bos && !ogr.test(x.p.m || ""));
+  console.log(`Denetim: ${yeni.length} yeni ilan, ${poz.length} pozisyon; düzeyi okunamayan ${duzeysiz.length}, şartı metinde olmayan ${metinsiz.length + sartsiz.length}.`);
+  for (const { o, p } of [...duzeysiz, ...metinsiz, ...sartsiz].filter(x => !eskiId.has(x.o.i)).slice(0, 10)) console.log(`  kontrol: ${o.k} / ${p.u} → ${o.u}`);
   if (["kk", "rg"].every(x => hata.includes(x))) { console.log("::error::Ana kaynakların hiçbiri okunamadı."); process.exitCode = 1; }
   return son;
 }
